@@ -37,17 +37,19 @@ export default function ProgramOverview() {
   const [coursesList, setCoursesList] = useState([]);
   const [semestersList, setSemestersList] = useState([]);
   const [selectedSemesterTab, setSelectedSemesterTab] = useState('');
+  const [activeSemesterNumber, setActiveSemesterNumber] = useState(1);
 
   const fetchData = async () => {
     const userId = user?.id || user?._id;
     try {
-      const [progRes, batchRes, enrollRes, progEnrollRes, cRes, semRes] = await Promise.all([
+      const [progRes, batchRes, enrollRes, progEnrollRes, cRes, semRes, cyclicRes] = await Promise.all([
         programsApi.getById(id),
         academicBatchesApi.list(id),
         userId ? studentsApi.getEnrollments(userId) : Promise.resolve({ data: { data: [] } }),
         userId ? studentsApi.getPrograms(userId) : Promise.resolve({ data: { data: [] } }),
         coursesApi.list({ programId: id, limit: 100 }),
-        semestersApi.list({ programId: id })
+        semestersApi.list({ programId: id }),
+        userId ? client.get(`/semesters/student/${userId}/cyclic-status?programId=${id}`).catch(() => null) : Promise.resolve(null)
       ]);
       const sArr = semRes?.data || semRes || [];
       const progSems = Array.isArray(sArr) ? sArr.filter(s => s.programId === id || !s.programId) : [];
@@ -61,11 +63,14 @@ export default function ProgramOverview() {
 
       setSemestersList(progSems);
 
+      const currentSemNum = cyclicRes?.data?.currentSemesterNumber || 1;
+      setActiveSemesterNumber(currentSemNum);
+
       // Default directly to student's active semester or Semester 1 (never show all 30 mixed together)
       if (selectedSemesterTab === 'ALL' || !selectedSemesterTab) {
-        const defaultSem = progSems.find(s => s.id === user?.semesterId) || progSems[0];
-        if (defaultSem) {
-          setSelectedSemesterTab(defaultSem.id);
+        const activeSemObj = progSems[currentSemNum - 1] || progSems.find(s => s.id === user?.semesterId) || progSems[0];
+        if (activeSemObj) {
+          setSelectedSemesterTab(activeSemObj.id);
         }
       }
       setProgram(progRes.data || progRes);
@@ -422,7 +427,7 @@ export default function ProgramOverview() {
           <div style={{ minWidth: 0 }}>
             {/* Term Action Header */}
             {(() => {
-              const activeSem = semestersList.find(s => s.id === user?.semesterId) || semestersList[0];
+              const activeSem = semestersList[activeSemesterNumber - 1] || semestersList.find(s => s.id === user?.semesterId) || semestersList[0];
               const currentSem = semestersList.find(s => s.id === selectedSemesterTab) || semestersList[0];
               if (!currentSem) return null;
 
@@ -529,7 +534,7 @@ export default function ProgramOverview() {
                   })
                   .map(course => {
                   
-                  const activeSem = semestersList.find(s => s.id === user?.semesterId) || semestersList[0];
+                  const activeSem = semestersList[activeSemesterNumber - 1] || semestersList.find(s => s.id === user?.semesterId) || semestersList[0];
                   const currentSem = semestersList.find(s => s.id === selectedSemesterTab) || semestersList[0];
                   const isCurrentActive = currentSem ? (currentSem.id === activeSem?.id) : true;
 
@@ -622,12 +627,13 @@ export default function ProgramOverview() {
                               full 
                               size="sm" 
                               variant="outline" 
+                              style={{ borderColor: '#cbd5e1', color: '#64748b' }}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 navigate(`/student/programs/${id}/courses/${courseId}`);
                               }}
                             >
-                              Preview Course Details
+                              🔒 Preview Syllabus (Locked)
                             </Button>
                           ) : (
                             <div style={{ display: 'flex', gap: '8px' }}>

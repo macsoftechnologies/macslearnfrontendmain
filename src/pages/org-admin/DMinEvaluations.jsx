@@ -7,13 +7,18 @@ import Modal from '../../components/ui/Modal';
 import Input, { Field, Select, Textarea } from '../../components/ui/Input';
 import { Card, StatCard } from '../../components/ui/Card';
 import StatusBadge from '../../components/ui/StatusBadge';
+import SearchBar from '../../components/ui/SearchBar';
 import Tabs from '../../components/ui/Tabs';
 import PageLoader from '../../components/ui/PageLoader';
 import * as dminApi from '../../api/dmin';
+import * as regionsApi from '../../api/regions';
 import { buildStaticUrl } from '../../api/client';
 
 export default function DMinEvaluations() {
   const [evaluations, setEvaluations] = useState([]);
+  const [regions, setRegions] = useState([]);
+  const [selectedRegionId, setSelectedRegionId] = useState('');
+  const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('SUBMITTED');
   const [evaluatingTarget, setEvaluatingTarget] = useState(null);
@@ -28,10 +33,11 @@ export default function DMinEvaluations() {
     status: 'APPROVED',
   });
 
-  const fetchEvaluations = async () => {
+  const fetchEvaluations = async (regId = selectedRegionId) => {
     setLoading(true);
     try {
-      const res = await dminApi.list();
+      const params = regId ? { regionId: regId } : {};
+      const res = await dminApi.list(params);
       const list = res?.data || res || [];
       setEvaluations(Array.isArray(list) ? list : []);
     } catch (err) {
@@ -42,7 +48,11 @@ export default function DMinEvaluations() {
   };
 
   useEffect(() => {
-    fetchEvaluations();
+    fetchEvaluations(selectedRegionId);
+  }, [selectedRegionId]);
+
+  useEffect(() => {
+    regionsApi.list().then((res) => setRegions(res?.data?.data || res?.data || res || [])).catch(() => {});
   }, []);
 
   const openEvaluationModal = (item) => {
@@ -84,9 +94,18 @@ export default function DMinEvaluations() {
   const approvedCount = evaluations.filter(e => e.status === 'APPROVED').length;
   const revisionCount = evaluations.filter(e => e.status === 'REVISION_REQUESTED').length;
 
-  const filteredEvaluations = activeTab === 'ALL'
-    ? evaluations
-    : evaluations.filter(e => e.status === activeTab);
+  const filteredEvaluations = evaluations.filter((e) => {
+    if (activeTab !== 'ALL' && e.status !== activeTab) return false;
+    if (selectedRegionId && e.student?.regionId !== selectedRegionId) return false;
+    if (search.trim()) {
+      const q = search.toLowerCase();
+      const nameMatch = (e.student?.fullName || '').toLowerCase().includes(q);
+      const emailMatch = (e.student?.email || '').toLowerCase().includes(q);
+      const titleMatch = (e.modularTitle || '').toLowerCase().includes(q);
+      if (!nameMatch && !emailMatch && !titleMatch) return false;
+    }
+    return true;
+  });
 
   if (loading) return <PageLoader />;
 
@@ -147,10 +166,52 @@ export default function DMinEvaluations() {
         onChange={setActiveTab}
       />
 
+      {/* Filter and Search Toolbar */}
+      <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 'var(--sp-3)', flexWrap: 'wrap' }}>
+        <div style={{ minWidth: 180 }}>
+          <Select value={selectedRegionId} onChange={(e) => setSelectedRegionId(e.target.value)}>
+            <option value="">All Regions</option>
+            {regions.map((r) => (
+              <option key={r.id || r._id} value={r.id || r._id}>
+                {r.name}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <div style={{ minWidth: 260 }}>
+          <SearchBar value={search} onChange={setSearch} placeholder="Search candidate or paper..." />
+        </div>
+      </div>
+
       <DataTable
         emptyLabel="No D.Min modular submissions found in this tab."
         columns={[
-          { key: 'studentId', header: 'Student ID', render: (r) => <span style={{ fontWeight: 600 }}>{r.studentId?.slice(0, 8)}...</span> },
+          {
+            key: 'student',
+            header: 'Candidate / Student',
+            render: (r) => (
+              <div>
+                <div style={{ fontWeight: 700, color: 'var(--text-primary)', fontSize: '14px' }}>
+                  {r.student?.fullName || (r.studentId ? `${r.studentId.slice(0, 8)}...` : 'Candidate')}
+                </div>
+                <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                  {r.student?.email || '—'}
+                </div>
+              </div>
+            ),
+          },
+          {
+            key: 'region',
+            header: 'Region',
+            render: (r) => {
+              const regName = r.regionName || r.student?.regionName;
+              return regName ? (
+                <span style={{ padding: '3px 8px', borderRadius: '4px', background: '#f1f5f9', color: '#334155', fontWeight: 600, fontSize: '11px' }}>
+                  {regName}
+                </span>
+              ) : '—';
+            },
+          },
           { key: 'modularTitle', header: 'Modular Topic / Thesis Title', render: (r) => <span style={{ fontWeight: 700, color: 'var(--primary)' }}>{r.modularTitle || 'Untitled Modular Submission'}</span> },
           { 
             key: 'document', 

@@ -1,7 +1,9 @@
 import client from './client';
 
-export const list = async (programId) => {
-  const params = programId ? { programId } : {};
+export const list = async (paramsOrProgramId) => {
+  const params = typeof paramsOrProgramId === 'object' && paramsOrProgramId !== null
+    ? paramsOrProgramId
+    : (paramsOrProgramId ? { programId: paramsOrProgramId } : {});
   const { data } = await client.get('/academic-batches', { params });
   return data;
 };

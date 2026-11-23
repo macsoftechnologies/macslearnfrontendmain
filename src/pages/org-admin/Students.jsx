@@ -4,6 +4,7 @@ import { Plus, Eye, Ban, Check, X, Video, Calendar, Clock, Award, ShieldCheck } 
 import toast from 'react-hot-toast';
 import usePagination from '../../hooks/usePagination';
 import * as studentsApi from '../../api/students';
+import * as regionsApi from '../../api/regions';
 import * as programsApi from '../../api/programs';
 import * as batchesApi from '../../api/academicBatches';
 import * as semestersApi from '../../api/semesters';
@@ -46,16 +47,20 @@ export default function Students() {
   const [programs, setPrograms] = useState([]);
   const [batches, setBatches] = useState([]);
   const [semesters, setSemesters] = useState([]);
+  const [regions, setRegions] = useState([]);
+  const [regionId, setRegionId] = useState('');
+  const [search, setSearch] = useState('');
 
-  const activeList = usePagination(studentsApi.list, { limit: 10 });
-  const pendingList = usePagination(studentsApi.listPending, { limit: 10 });
+  const activeList = usePagination(studentsApi.list, { search, regionId }, 10);
+  const pendingList = usePagination(studentsApi.listPending, { search, regionId }, 10);
   const list = tab === 'active' ? activeList : pendingList;
   const filteredBatches = approvalForm.programId
     ? batches.filter(b => b.programId === approvalForm.programId)
     : batches;
 
   useEffect(() => {
-    // Load programs, batches, semesters for admission assignment
+    // Load regions, programs, batches, semesters for admission assignment
+    regionsApi.list().then(res => setRegions(res?.data?.data || res?.data || res || [])).catch(() => {});
     programsApi.list().then(res => setPrograms(res?.data || res || [])).catch(() => {});
     batchesApi.list().then(res => setBatches(res?.data?.data || res?.data || res || [])).catch(() => {});
     semestersApi.list().then(res => setSemesters(res?.data || res || [])).catch(() => {});
@@ -96,65 +101,80 @@ export default function Students() {
   };
 
   
-  const computeBatchOptionsForProgram = (prog) => {
+  const computeBatchOptionsForProgram = (prog, student = null) => {
     const now = new Date();
     const currentMonth = now.getMonth();
     const year = now.getFullYear();
-    const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-    let primaryAutoBatch = '';
-    const configuredOptions = [];
+    const getProgShortcut = (name, title) => {
+      const str = `${title || ''} ${name || ''}`.trim();
+      if (/doctor\s*of\s*ministry|d\.?min/i.test(str)) return 'D.Min';
+      if (/b\.?th\s*upgrader/i.test(str)) return 'M.Div (Upgrader)';
+      if (/master\s*of\s*divinity|m\.?div/i.test(str)) return 'M.Div';
+      if (/master\s*of\s*arts|ma-bs|biblical\s*studies/i.test(str)) return 'MA-BS';
+      const acronym = (name || '').replace(/[^A-Za-z]/g, ' ').split(/\s+/).filter(Boolean).map(w => w[0]?.toUpperCase()).join('');
+      return acronym.length >= 2 ? acronym : (name || 'PROG').slice(0, 6).toUpperCase();
+    };
 
-    const rcList = Array.isArray(prog?.regionConfigs) ? prog.regionConfigs : [];
-    const matchedRc = rcList.find(c => c.hasFixedBatches && c.batchDateRanges?.length > 0) || rcList[0];
+    const getCountryCode = (countryStr) => {
+      if (!countryStr || typeof countryStr !== 'string') return 'IND';
+      const c = countryStr.trim().toLowerCase();
+      if (c.includes('india') || c === 'in' || c === 'ind') return 'IND';
+      if (c.includes('united states') || c.includes('usa') || c === 'us' || c.includes('america')) return 'USA';
+      if (c.includes('united kingdom') || c.includes('uk') || c === 'gbr' || c.includes('britain') || c.includes('england')) return 'GBR';
+      if (c.includes('kenya') || c === 'ken') return 'KEN';
+      if (c.includes('nigeria') || c === 'nga') return 'NGA';
+      if (c.includes('philippines') || c === 'phl') return 'PHL';
+      if (c.includes('canada') || c === 'can') return 'CAN';
+      if (c.includes('australia') || c === 'aus') return 'AUS';
+      if (c.includes('singapore') || c === 'sgp') return 'SGP';
+      if (c.includes('south africa') || c === 'zaf') return 'ZAF';
+      if (c.includes('ghana') || c === 'gha') return 'GHA';
+      if (c.includes('malaysia') || c === 'mys') return 'MYS';
+      if (c.includes('germany') || c === 'deu') return 'DEU';
+      if (c.includes('korea') || c === 'kor') return 'KOR';
+      if (c.includes('nepal') || c === 'npl') return 'NPL';
+      if (c.includes('sri lanka') || c === 'lka') return 'LKA';
+      if (c.includes('myanmar') || c === 'mmr') return 'MMR';
+      if (c.includes('uae') || c.includes('emirates') || c === 'are') return 'ARE';
+      const clean = countryStr.replace(/[^A-Za-z]/g, '').toUpperCase();
+      return clean.length === 3 ? clean : (clean.length > 3 ? clean.slice(0, 3) : 'GLB');
+    };
 
-    if (matchedRc?.hasFixedBatches && matchedRc?.batchDateRanges?.length > 0) {
-      matchedRc.batchDateRanges.forEach(range => {
-        const sM = monthNames.indexOf(range.startMonth);
-        const eM = monthNames.indexOf(range.endMonth);
-        const bName = `${range.startMonth.slice(0, 3)} - ${range.endMonth.slice(0, 3)} ${year} Batch`;
-        configuredOptions.push(bName);
-
-        if (!primaryAutoBatch) {
-          if (sM !== -1 && eM !== -1) {
-            if (sM <= eM && currentMonth >= sM && currentMonth <= eM) {
-              primaryAutoBatch = `${bName} (Auto)`;
-            } else if (sM > eM && (currentMonth >= sM || currentMonth <= eM)) {
-              primaryAutoBatch = `${bName} (Auto)`;
-            }
-          }
-        }
-      });
-      if (!primaryAutoBatch && configuredOptions.length > 0) {
-        primaryAutoBatch = `${configuredOptions[0]} (Auto)`;
-      }
+    let cp = student?.customProfile;
+    while (typeof cp === 'string') {
+      try { cp = JSON.parse(cp); } catch (e) { break; }
     }
+    const country = cp?.countryLivingIn || cp?.countryOfCitizenship || student?.region?.name || 'India';
+    const countryCode = getCountryCode(country);
+    const track = (student?.ataStatus === 'ATA' || cp?.ataStatus === 'ATA') ? 'ATA' : 'NON-ATA';
+    const progShortcut = getProgShortcut(prog?.name, prog?.degreeTitle);
+    const season = (currentMonth >= 3 && currentMonth <= 7) ? 'Apr - Aug' : 'Sep - Mar';
 
-    // Default seminary standard if no custom rules configured
-    if (!primaryAutoBatch) {
-      if (currentMonth >= 3 && currentMonth <= 7) {
-        primaryAutoBatch = `Apr - Aug ${year} Batch (Auto)`;
-      } else {
-        primaryAutoBatch = `Sep - Mar ${year} Batch (Auto)`;
-      }
-    }
+    const primaryAutoBatch = `${progShortcut} - ${countryCode} - ${track} - ${season} ${year} Batch (Auto)`;
+    const configuredOptions = [primaryAutoBatch.replace(' (Auto)', '')];
 
     return { primaryAutoBatch, configuredOptions };
   };
 
   const openApproveModal = (student) => {
-    const rawProgVal = student.programId || student.customProfile?.interestedCourse || '';
+    let cp = student.customProfile;
+    while (typeof cp === 'string') {
+      try { cp = JSON.parse(cp); } catch (e) { break; }
+    }
+    const rawProgVal = cp?.interestedCourse || student.programId || '';
     const prog = programs.find(p => 
+      (p.id || p._id) === cp?.interestedCourse ||
       (p.id || p._id) === rawProgVal || 
-      p.name?.toLowerCase().trim() === String(rawProgVal).toLowerCase().trim() ||
-      p.name?.toLowerCase().trim() === String(student.customProfile?.interestedCourse || '').toLowerCase().trim()
+      p.name?.toLowerCase().trim() === String(cp?.interestedCourse || '').toLowerCase().trim() ||
+      p.name?.toLowerCase().trim() === String(rawProgVal).toLowerCase().trim()
     ) || programs[0] || null;
 
     const selectedProgId = prog ? (prog.id || prog._id) : '';
-    const { primaryAutoBatch } = computeBatchOptionsForProgram(prog);
+    const { primaryAutoBatch } = computeBatchOptionsForProgram(prog, student);
 
     setApprovalForm({
-      registrationId: student.registrationId || student.customProfile?.registrationId || '',
+      registrationId: student.registrationId || cp?.registrationId || '',
       programId: selectedProgId,
       enrollmentTiming: 'PURCHASE', // 'PURCHASE' | 'IMMEDIATE'
       batchId: student.batchId || '',
@@ -221,15 +241,27 @@ export default function Students() {
 
       <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--sp-3)' }}>
         <div style={{ display: 'flex', gap: 'var(--sp-2)' }}>
-          <Button variant={tab === 'active' ? 'primary' : 'ghost'} onClick={() => { setTab('active'); list.setPage(1); }}>
+          <Button variant={tab === 'active' ? 'primary' : 'ghost'} onClick={() => { setTab('active'); }}>
             Active Enrolled ({activeList.meta.totalItems})
           </Button>
-          <Button variant={tab === 'pending' ? 'primary' : 'ghost'} onClick={() => { setTab('pending'); list.setPage(1); }}>
+          <Button variant={tab === 'pending' ? 'primary' : 'ghost'} onClick={() => { setTab('pending'); }}>
             Pending Admissions ({pendingList.meta.totalItems})
           </Button>
         </div>
-        <div style={{ minWidth: 260 }}>
-          <SearchBar value={list.search} onChange={list.setSearch} placeholder="Search by name, email…" />
+        <div style={{ display: 'flex', gap: 'var(--sp-3)', alignItems: 'center', flexWrap: 'wrap' }}>
+          <div style={{ minWidth: 170 }}>
+            <Select value={regionId} onChange={(e) => setRegionId(e.target.value)}>
+              <option value="">All Regions</option>
+              {regions.map((r) => (
+                <option key={r.id || r._id} value={r.id || r._id}>
+                  {r.name}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div style={{ minWidth: 240 }}>
+            <SearchBar value={search} onChange={setSearch} placeholder="Search by name, email…" />
+          </div>
         </div>
       </div>
 
@@ -239,7 +271,28 @@ export default function Students() {
           emptyLabel="No active students found."
           columns={[
             { key: 'fullName', header: 'Full Name' },
+            { 
+              key: 'registrationId', 
+              header: 'ATA Reg. No.', 
+              render: (r) => r.registrationId ? (
+                <span style={{ fontWeight: 700, color: '#4338ca', fontSize: '12px' }}>{r.registrationId}</span>
+              ) : (
+                <span style={{ color: 'var(--text-muted)', fontSize: '11px', fontStyle: 'italic' }}>Not Set</span>
+              )
+            },
             { key: 'email', header: 'Email' },
+            { 
+              key: 'region', 
+              header: 'Region', 
+              render: (r) => {
+                const regName = r.regionId?.name || r.region?.name;
+                return regName ? (
+                  <span style={{ padding: '3px 8px', borderRadius: '4px', background: '#f1f5f9', color: '#334155', fontWeight: 600, fontSize: '11px' }}>
+                    {regName}
+                  </span>
+                ) : '—';
+              }
+            },
             { 
               key: 'ataStatus', 
               header: 'Track', 
@@ -272,7 +325,28 @@ export default function Students() {
           emptyLabel="No pending applications. You're all caught up."
           columns={[
             { key: 'fullName', header: 'Full Name' },
+            { 
+              key: 'registrationId', 
+              header: 'ATA Reg. No.', 
+              render: (r) => r.registrationId ? (
+                <span style={{ fontWeight: 700, color: '#4338ca', fontSize: '12px' }}>{r.registrationId}</span>
+              ) : (
+                <span style={{ color: 'var(--text-muted)', fontSize: '11px', fontStyle: 'italic' }}>Not Set</span>
+              )
+            },
             { key: 'email', header: 'Email' },
+            { 
+              key: 'region', 
+              header: 'Region', 
+              render: (r) => {
+                const regName = r.regionId?.name || r.region?.name;
+                return regName ? (
+                  <span style={{ padding: '3px 8px', borderRadius: '4px', background: '#f1f5f9', color: '#334155', fontWeight: 600, fontSize: '11px' }}>
+                    {regName}
+                  </span>
+                ) : '—';
+              }
+            },
             { 
               key: 'ataStatus', 
               header: 'Track', 
@@ -423,6 +497,14 @@ export default function Students() {
               <option value="">-- Select Program --</option>
               {programs.map(p => <option key={p.id || p._id} value={p.id || p._id}>{p.name}</option>)}
             </Select>
+          </Field>
+
+          <Field label="ATA Reg. No. (Optional)">
+            <Input 
+              value={approvalForm.registrationId} 
+              onChange={(e) => setApprovalForm(f => ({ ...f, registrationId: e.target.value }))}
+              placeholder="e.g. 2026/ATA/0042"
+            />
           </Field>
 
           <Field label="Admission / Interview Remarks">

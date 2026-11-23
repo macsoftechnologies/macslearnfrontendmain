@@ -15,9 +15,10 @@ import * as semestersApi from '../../../api/semesters';
 import * as coursesApi from '../../../api/courses';
 import * as academicBatchesApi from '../../../api/academicBatches';
 import * as programsApi from '../../../api/programs';
+import * as regionsApi from '../../../api/regions';
 
 const ManualGradesPage = () => {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
   const isOrgAdmin = user?.userType === 'ORG_USER' || user?.userType === 'SUPER_ADMIN';
 
@@ -34,41 +35,35 @@ const ManualGradesPage = () => {
   const [batchId, setBatchId] = useState('');
   const [semesterId, setSemesterId] = useState('');
   const [courseId, setCourseId] = useState('');
+  const [regionId, setRegionId] = useState('');
+
   const [programs, setPrograms] = useState([]);
   const [batches, setBatches] = useState([]);
   const [semesters, setSemesters] = useState([]);
   const [courses, setCourses] = useState([]);
+  const [regions, setRegions] = useState([]);
 
-  useEffect(() => {
-    programsApi.list().then(res => setPrograms(res?.data || res || [])).catch(() => {});
-    academicBatchesApi.list().then(res => {
-      const bList = res?.data || res || [];
-      setBatches(bList);
-      const qBatch = searchParams.get('batchId');
-      const qProg = searchParams.get('programId');
-      const qCourse = searchParams.get('courseId');
-      if (qBatch) setBatchId(qBatch);
-      if (qProg) setProgramId(qProg);
-      if (qCourse) setCourseId(qCourse);
-    }).catch(() => {});
-    semestersApi.list().then(res => setSemesters(res?.data || res || [])).catch(() => {});
-    coursesApi.list({ limit: 200 }).then(res => setCourses(res?.data?.data || res?.data || [])).catch(() => {});
-  }, [searchParams]);
+  // URL Query Parameters Synchronizer
+  const updateParams = (updates) => {
+    const next = new URLSearchParams(searchParams);
+    Object.entries(updates).forEach(([k, v]) => {
+      if (v && v !== 'all') {
+        next.set(k, v);
+      } else {
+        next.delete(k);
+      }
+    });
+    setSearchParams(next, { replace: true });
+  };
 
-
-  const handleLoad = async () => {
-    if (!batchId || !courseId) {
-      toast.error('Please select a Batch and a Course');
-      return;
-    }
+  const loadGrades = async (bId, sem, cId) => {
+    if (!bId || !cId) return;
     setLoading(true);
     setSelectedIds(new Set());
     try {
-      const sem = semesterId || 'all';
-      const res = await manualGradesApi.listGrades(batchId, sem, courseId);
+      const res = await manualGradesApi.listGrades(bId, sem || 'all', cId);
       const rawStudents = res.data || [];
       
-      // Determine isGraded status
       const mapped = rawStudents.map(s => ({
         ...s,
         isGraded: s.isGraded !== undefined ? s.isGraded : (Number(s.finalExamScore) > 0 || Number(s.assignmentScore) > 0)
@@ -85,6 +80,43 @@ const ManualGradesPage = () => {
     } finally {
       setLoading(false);
     }
+  };
+
+  useEffect(() => {
+    regionsApi.list().then(res => setRegions(res?.data?.data || res?.data || res || [])).catch(() => {});
+    programsApi.list().then(res => setPrograms(res?.data || res || [])).catch(() => {});
+    academicBatchesApi.list().then(res => {
+      const bList = res?.data || res || [];
+      setBatches(bList);
+    }).catch(() => {});
+    semestersApi.list().then(res => setSemesters(res?.data || res || [])).catch(() => {});
+    coursesApi.list({ limit: 200 }).then(res => setCourses(res?.data?.data || res?.data || [])).catch(() => {});
+
+    // Read initial URL params so refresh or shared link restores exact view
+    const qBatch = searchParams.get('batchId') || '';
+    const qProg = searchParams.get('programId') || '';
+    const qCourse = searchParams.get('courseId') || '';
+    const qSem = searchParams.get('semesterId') || '';
+    const qReg = searchParams.get('regionId') || '';
+
+    if (qBatch) setBatchId(qBatch);
+    if (qProg) setProgramId(qProg);
+    if (qCourse) setCourseId(qCourse);
+    if (qSem) setSemesterId(qSem);
+    if (qReg) setRegionId(qReg);
+
+    if (qBatch && qCourse) {
+      loadGrades(qBatch, qSem || 'all', qCourse);
+    }
+  }, []);
+
+  const handleLoad = async () => {
+    if (!batchId || !courseId) {
+      toast.error('Please select a Batch and a Course');
+      return;
+    }
+    updateParams({ programId, batchId, semesterId, courseId, regionId });
+    await loadGrades(batchId, semesterId || 'all', courseId);
   };
 
   const handleGradeChange = (id, field, value) => {
@@ -210,15 +242,19 @@ const ManualGradesPage = () => {
     return true;
   });
 
-  const totalStudents = students.length;
-  const gradedList = students.filter(s => s.isGraded);
-  const needsGradingList = students.filter(s => !s.isGraded);
+  const filteredByRegion = (regionId && regionId !== 'all')
+    ? students.filter(s => s.regionId === regionId || s.student?.regionId === regionId)
+    : students;
+
+  const totalStudents = filteredByRegion.length;
+  const gradedList = filteredByRegion.filter(s => s.isGraded);
+  const needsGradingList = filteredByRegion.filter(s => !s.isGraded);
   
   const currentTabStudents = activeTab === 'needs_grading'
     ? needsGradingList
     : activeTab === 'already_graded'
     ? gradedList
-    : students;
+    : filteredByRegion;
 
   const totalPages = Math.ceil(currentTabStudents.length / pageSize) || 1;
   const paginatedStudents = currentTabStudents.slice((page - 1) * pageSize, page * pageSize);
@@ -319,7 +355,7 @@ const ManualGradesPage = () => {
 
       {/* Filter Selection Controls */}
       <Card style={{ padding: '20px', marginBottom: '24px' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px', alignItems: 'flex-end' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '16px', alignItems: 'flex-end' }}>
           <Field label="Program / Department *">
             <Select value={programId} onChange={e => {
               const pId = e.target.value;
@@ -327,6 +363,7 @@ const ManualGradesPage = () => {
               setBatchId('');
               setSemesterId('');
               setCourseId('');
+              updateParams({ programId: pId, batchId: '', semesterId: '', courseId: '' });
             }}>
               <option value="">-- All Programs --</option>
               {programs.map(p => <option key={p.id || p._id} value={p.id || p._id}>{p.name}</option>)}
@@ -339,12 +376,15 @@ const ManualGradesPage = () => {
               setBatchId(bId);
               setSemesterId('');
               setCourseId('');
+              let nextProgId = programId;
               if (bId && bId !== 'none') {
                 const bObj = batches.find(b => b.id === bId);
                 if (bObj?.programId && !programId) {
-                  setProgramId(bObj.programId);
+                  nextProgId = bObj.programId;
+                  setProgramId(nextProgId);
                 }
               }
+              updateParams({ batchId: bId, programId: nextProgId, semesterId: '', courseId: '' });
             }}>
               <option value="">-- Select Batch --</option>
               <option value="none">-- Rolling Admissions (No Batch) --</option>
@@ -354,8 +394,10 @@ const ManualGradesPage = () => {
 
           <Field label="Semester (Optional)">
             <Select value={semesterId} onChange={e => {
-              setSemesterId(e.target.value);
+              const sId = e.target.value;
+              setSemesterId(sId);
               setCourseId('');
+              updateParams({ semesterId: sId, courseId: '' });
             }} disabled={!batchId}>
               <option value="">-- All Semesters --</option>
               {filteredSemesters.map(s => <option key={s.id || s._id} value={s.id || s._id}>{s.name || s.term}</option>)}
@@ -363,9 +405,31 @@ const ManualGradesPage = () => {
           </Field>
 
           <Field label="Subject / Course *">
-            <Select value={courseId} onChange={e => setCourseId(e.target.value)} disabled={!batchId}>
+            <Select value={courseId} onChange={e => {
+              const cId = e.target.value;
+              setCourseId(cId);
+              updateParams({ courseId: cId });
+            }} disabled={!batchId}>
               <option value="">-- Select Course --</option>
               {filteredCourses.map(c => <option key={c.id || c._id} value={c.id || c._id}>{c.title}</option>)}
+            </Select>
+          </Field>
+
+          <Field label="Campus / Region">
+            <Select 
+              value={regionId} 
+              onChange={e => {
+                const rId = e.target.value;
+                setRegionId(rId);
+                updateParams({ regionId: rId });
+              }}
+            >
+              <option value="">-- All Regions --</option>
+              {regions.map(r => (
+                <option key={r.id || r._id} value={r.id || r._id}>
+                  {r.name} {r.isAta ? '(ATA)' : ''}
+                </option>
+              ))}
             </Select>
           </Field>
 
@@ -383,7 +447,7 @@ const ManualGradesPage = () => {
             tabs={[
               { key: 'needs_grading', label: 'Needs Grading', count: needsGradingList.length },
               { key: 'already_graded', label: 'Already Graded', count: gradedList.length },
-              { key: 'all', label: 'All Students', count: students.length },
+              { key: 'all', label: 'All Students', count: totalStudents },
             ]}
             active={activeTab}
             onChange={(tab) => {
@@ -433,9 +497,31 @@ const ManualGradesPage = () => {
             render: (r) => (
               <div>
                 <strong style={{ color: 'var(--color-primary-800)', display: 'block' }}>{r.student?.firstName} {r.student?.lastName}</strong>
-                <span className="text-muted" style={{ fontSize: '12px' }}>{r.student?.email}</span>
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginTop: '2px' }}>
+                  <span className="text-muted" style={{ fontSize: '12px' }}>{r.student?.email}</span>
+                  {r.student?.registrationId && (
+                    <span style={{ fontSize: '11px', fontWeight: 700, color: '#4338ca', background: '#e0e7ff', padding: '1px 6px', borderRadius: '4px' }}>
+                      ATA: {r.student?.registrationId}
+                    </span>
+                  )}
+                </div>
               </div>
             )
+          },
+          { 
+            key: 'region', 
+            header: 'Campus / Region', 
+            render: (r) => {
+              const regId = r.regionId || r.student?.regionId;
+              const reg = regions.find(reg => (reg.id || reg._id) === regId);
+              return reg ? (
+                <span style={{ fontSize: '12px', fontWeight: 600, color: '#334155', background: '#f1f5f9', padding: '3px 8px', borderRadius: '6px', whiteSpace: 'nowrap' }}>
+                  📍 {reg.name}
+                </span>
+              ) : (
+                <span style={{ fontSize: '11px', color: '#94a3b8' }}>Main Campus</span>
+              );
+            }
           },
           { 
             key: 'internal', 

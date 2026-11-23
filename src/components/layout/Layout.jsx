@@ -2,7 +2,6 @@ import { useState, useEffect } from 'react';
 import { Outlet } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import TopBar from './TopBar';
-import ChatWidget from '../chat/ChatWidget';
 import { useAuth } from '../../contexts/AuthContext';
 import './Layout.css';
 
@@ -33,7 +32,6 @@ export default function Layout({ title }) {
           </span>
         </footer>
       </div>
-      {['ORG_USER', 'FACULTY', 'STUDENT'].includes(role) && <ChatWidget />}
     </div>
   );
 }

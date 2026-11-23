@@ -5,6 +5,7 @@ import {
   FolderTree, AlertCircle, Check, X, UserCheck, User, Shield
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { Link } from 'react-router-dom';
 import * as liveSessionsApi from '../../api/liveSessions';
 import * as batchesApi from '../../api/academicBatches';
 import * as coursesApi from '../../api/courses';
@@ -323,7 +324,9 @@ export default function LiveSessions() {
             <Select value={selectedBatch} onChange={(e) => setSelectedBatch(e.target.value)}>
               <option value="">All Cohorts / Batches</option>
               {batches.map(b => (
-                <option key={b.id || b._id} value={b.id || b._id}>{b.name || `Batch ${b.id}`}</option>
+                <option key={b.id || b._id} value={b.id || b._id}>
+                  {b.degreeName ? `${b.degreeName} - ${b.name}` : (b.name || `Batch ${b.id}`)}
+                </option>
               ))}
             </Select>
           </div>
@@ -595,11 +598,20 @@ export default function LiveSessions() {
                 onChange={(e) => setForm(f => ({ ...f, batchId: e.target.value }))}
                 required
               >
-                <option value="">-- Select Cohort / Batch --</option>
+                <option value="">
+                  {batches.length === 0 ? '-- No Batches Found --' : '-- Select Cohort / Batch --'}
+                </option>
                 {batches.map(b => (
-                  <option key={b.id || b._id} value={b.id || b._id}>{b.name || `Batch ${b.id}`}</option>
+                  <option key={b.id || b._id} value={b.id || b._id}>
+                    {b.degreeName ? `${b.degreeName} - ${b.name}` : (b.name || `Batch ${b.id}`)}
+                  </option>
                 ))}
               </Select>
+              {batches.length === 0 && (
+                <p style={{ fontSize: '12px', color: '#b91c1c', margin: '4px 0 0' }}>
+                  ⚠️ No cohorts exist yet. <Link to="/admin/batches" style={{ textDecoration: 'underline', fontWeight: 700 }}>Go to Cohorts / Batches to create one</Link> or select 1-on-1 with Single Student above.
+                </p>
+              )}
             </Field>
           )}
 

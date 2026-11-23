@@ -5,17 +5,22 @@ import usePagination from '../../hooks/usePagination';
 import * as enrollmentsApi from '../../api/enrollments';
 import * as studentsApi from '../../api/students';
 import * as coursesApi from '../../api/courses';
+import * as regionsApi from '../../api/regions';
 import { extractErrorMessages } from '../../api/client';
 import DataTable from '../../components/ui/DataTable';
 import Pagination from '../../components/ui/Pagination';
 import StatusBadge from '../../components/ui/StatusBadge';
 import Button from '../../components/ui/Button';
+import SearchBar from '../../components/ui/SearchBar';
 import Modal from '../../components/ui/Modal';
 import { Field, Select } from '../../components/ui/Input';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
 
 export default function Enrollments() {
-  const { items, page, setPage, meta, loading, refresh } = usePagination(enrollmentsApi.list, {});
+  const [regions, setRegions] = useState([]);
+  const [regionId, setRegionId] = useState('');
+  const [search, setSearch] = useState('');
+  const { items, page, setPage, meta, loading, refresh } = usePagination(enrollmentsApi.list, { search, regionId });
   const [modalOpen, setModalOpen] = useState(false);
   const [students, setStudents] = useState([]);
   const [courses, setCourses] = useState([]);
@@ -25,8 +30,9 @@ export default function Enrollments() {
   const [saving, setSaving] = useState(false);
   const [cancelId, setCancelId] = useState(null);
 
-  // Pre-fetch for name resolution and for enroll modal
+  // Pre-fetch for name resolution, regions, and for enroll modal
   useEffect(() => {
+    regionsApi.list().then((res) => setRegions(res?.data?.data || res?.data || res || [])).catch(() => {});
     studentsApi.list({ limit: 200 }).then((res) => {
       const list = res.data?.data || [];
       setStudents(list);
@@ -91,11 +97,39 @@ export default function Enrollments() {
         <Button icon={Plus} onClick={() => setModalOpen(true)}>Enroll Student</Button>
       </div>
 
+      <div className="row" style={{ justifyContent: 'flex-end', alignItems: 'center', gap: 'var(--sp-3)', marginBottom: 'var(--sp-4)', flexWrap: 'wrap' }}>
+        <div style={{ minWidth: 170 }}>
+          <Select value={regionId} onChange={(e) => setRegionId(e.target.value)}>
+            <option value="">All Regions</option>
+            {regions.map((r) => (
+              <option key={r.id || r._id} value={r.id || r._id}>
+                {r.name}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <div style={{ minWidth: 240 }}>
+          <SearchBar value={search} onChange={setSearch} placeholder="Search by student, payment…" />
+        </div>
+      </div>
+
       <DataTable
         loading={loading}
         emptyLabel="No enrollments yet."
         columns={[
           { key: 'student', header: 'Student', render: (r) => r.studentId?.fullName || r.student?.fullName || studentMap[r.studentId] || r.studentId || '\u2014' },
+          { 
+            key: 'region', 
+            header: 'Region', 
+            render: (r) => {
+              const regName = r.student?.region?.name || r.studentId?.region?.name || r.student?.regionName;
+              return regName ? (
+                <span style={{ padding: '3px 8px', borderRadius: '4px', background: '#f1f5f9', color: '#334155', fontWeight: 600, fontSize: '11px' }}>
+                  {regName}
+                </span>
+              ) : '—';
+            }
+          },
           { key: 'course', header: 'Course / Program', render: (r) => {
               if (r.courseId || r.course) return r.courseId?.title || r.course?.title || courseMap[r.courseId] || r.courseId || '\u2014';
               if (r.programId || r.program) return `Program: ${r.program?.name || r.programId || '\u2014'}`;

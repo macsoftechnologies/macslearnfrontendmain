@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import * as examsApi from '../../api/exams';
 import * as academicBatchesApi from '../../api/academicBatches';
 import * as coursesApi from '../../api/courses';
+import * as regionsApi from '../../api/regions';
 import { Card } from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import Input, { Select } from '../../components/ui/Input';
@@ -21,12 +22,14 @@ export default function ExamEvaluationsPage() {
   const [submissions, setSubmissions] = useState([]);
   const [batches, setBatches] = useState([]);
   const [courses, setCourses] = useState([]);
+  const [regions, setRegions] = useState([]);
 
   // Active Tab: 'assessments' | 'finals'
   const [activeTab, setActiveTab] = useState('assessments');
 
   // Filters (Initial state: user selects dropdown first)
   const [search, setSearch] = useState('');
+  const [selectedRegion, setSelectedRegion] = useState('');
   const [selectedBatch, setSelectedBatch] = useState('');
   const [selectedCourse, setSelectedCourse] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL'); // 'ALL' | 'PENDING' | 'GRADED'
@@ -34,10 +37,11 @@ export default function ExamEvaluationsPage() {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [subsRes, batchesRes, coursesRes] = await Promise.allSettled([
+      const [subsRes, batchesRes, coursesRes, regionsRes] = await Promise.allSettled([
         examsApi.allSubmissions(),
         academicBatchesApi.list(),
-        coursesApi.list({ limit: 200 })
+        coursesApi.list({ limit: 200 }),
+        regionsApi.list(),
       ]);
 
       if (subsRes.status === 'fulfilled') {
@@ -52,6 +56,10 @@ export default function ExamEvaluationsPage() {
         const cRaw = coursesRes.value.data?.data || coursesRes.value.data || [];
         setCourses(Array.isArray(cRaw) ? cRaw : []);
       }
+      if (regionsRes.status === 'fulfilled') {
+        const rRaw = regionsRes.value.data?.data || regionsRes.value.data || [];
+        setRegions(Array.isArray(rRaw) ? rRaw : []);
+      }
     } catch (err) {
       toast.error('Failed to load exam submissions');
     } finally {
@@ -63,7 +71,7 @@ export default function ExamEvaluationsPage() {
     loadData();
   }, []);
 
-  const hasFilterSelected = Boolean(selectedBatch || selectedCourse || search.trim());
+  const hasFilterSelected = Boolean(selectedRegion || selectedBatch || selectedCourse || search.trim());
 
   // Filter Submissions
   const filteredSubmissions = useMemo(() => {
@@ -73,6 +81,9 @@ export default function ExamEvaluationsPage() {
       const isFinal = sub.exam?.isFinalExam === true && sub.submissionType !== 'VIDEO_QUIZ';
       if (activeTab === 'assessments' && isFinal) return false;
       if (activeTab === 'finals' && !isFinal) return false;
+
+      // Region filter
+      if (selectedRegion && sub.student?.regionId !== selectedRegion) return false;
 
       // Batch filter
       if (selectedBatch && sub.batch?.id !== selectedBatch) return false;
@@ -104,16 +115,17 @@ export default function ExamEvaluationsPage() {
 
       return true;
     });
-  }, [submissions, activeTab, selectedBatch, selectedCourse, statusFilter, search, hasFilterSelected]);
+  }, [submissions, activeTab, selectedRegion, selectedBatch, selectedCourse, statusFilter, search, hasFilterSelected]);
 
-  // Counts based on current batch/course/search selections
+  // Counts based on current region/batch/course/search selections
   const currentBatchCourseSubmissions = useMemo(() => {
     return submissions.filter(sub => {
+      if (selectedRegion && sub.student?.regionId !== selectedRegion) return false;
       if (selectedBatch && sub.batch?.id !== selectedBatch) return false;
       if (selectedCourse && sub.course?.id !== selectedCourse) return false;
       return true;
     });
-  }, [submissions, selectedBatch, selectedCourse]);
+  }, [submissions, selectedRegion, selectedBatch, selectedCourse]);
 
   const assessmentCount = useMemo(() => currentBatchCourseSubmissions.filter(s => !s.exam?.isFinalExam || s.submissionType === 'VIDEO_QUIZ').length, [currentBatchCourseSubmissions]);
   const finalCount = useMemo(() => currentBatchCourseSubmissions.filter(s => s.exam?.isFinalExam === true && s.submissionType !== 'VIDEO_QUIZ').length, [currentBatchCourseSubmissions]);
@@ -157,8 +169,23 @@ export default function ExamEvaluationsPage() {
 
       {/* Filter and Search Bar */}
       <Card style={{ padding: 'var(--sp-4) var(--sp-6)', marginBottom: 'var(--sp-6)' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', alignItems: 'flex-end' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '14px', alignItems: 'flex-end' }}>
           
+          {/* Region / Campus Filter */}
+          <div>
+            <label style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
+              Region / Campus
+            </label>
+            <Select value={selectedRegion} onChange={(e) => setSelectedRegion(e.target.value)}>
+              <option value="">All Regions</option>
+              {regions.map((r) => (
+                <option key={r.id || r._id} value={r.id || r._id}>
+                  {r.name}
+                </option>
+              ))}
+            </Select>
+          </div>
+
           {/* Cohort / Batch Filter */}
           <div>
             <label style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
@@ -190,7 +217,7 @@ export default function ExamEvaluationsPage() {
           </div>
 
           {/* Search Box */}
-          <div style={{ minWidth: '220px' }}>
+          <div style={{ minWidth: '200px' }}>
             <label style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
               Search Student / Exam
             </label>
@@ -227,10 +254,10 @@ export default function ExamEvaluationsPage() {
               <FolderTree size={32} />
             </div>
             <h3 style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--text-primary)', marginBottom: '0.4rem' }}>
-              Select a Cohort / Batch or Course to Review Submissions
+              Select a Region, Cohort / Batch, or Course to Review Submissions
             </h3>
             <p style={{ fontSize: '0.88rem', color: 'var(--text-muted)', maxWidth: '480px', margin: '0 auto' }}>
-              Please pick a <strong>Cohort / Batch</strong> or <strong>Course Subject</strong> from the dropdown above, or type in search to view student exam submissions and video quizzes.
+              Please pick a <strong>Region</strong>, <strong>Cohort / Batch</strong>, or <strong>Course Subject</strong> from the dropdowns above, or type in search to view student exam submissions and video quizzes.
             </p>
           </div>
         ) : (
@@ -253,6 +280,18 @@ export default function ExamEvaluationsPage() {
                 ),
               },
               {
+                key: 'region',
+                header: 'Region',
+                render: (r) => {
+                  const regName = r.regionName || r.student?.regionName;
+                  return regName ? (
+                    <span style={{ padding: '3px 8px', borderRadius: '4px', background: '#f1f5f9', color: '#334155', fontWeight: 600, fontSize: '11px' }}>
+                      {regName}
+                    </span>
+                  ) : '—';
+                },
+              },
+              {
                 key: 'batch',
                 header: 'Cohort / Batch',
                 render: (r) => (
@@ -260,7 +299,7 @@ export default function ExamEvaluationsPage() {
                     fontSize: '11px', 
                     fontWeight: 700, 
                     padding: '3px 8px', 
-                    borderRadius: '6px', 
+                    borderRadius: '6px',  
                     background: r.batch?.name ? '#f0fdf4' : '#f1f5f9', 
                     color: r.batch?.name ? '#166534' : '#64748b',
                     border: r.batch?.name ? '1px solid #bbf7d0' : '1px solid #e2e8f0'

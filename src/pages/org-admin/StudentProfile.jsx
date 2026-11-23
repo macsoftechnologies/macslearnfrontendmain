@@ -1,4 +1,5 @@
 import * as programsApi from '../../api/programs';
+import * as batchesApi from '../../api/academicBatches';
 import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { ArrowLeft, BookOpen, Clock, FileText, ChevronDown, ChevronUp, PlayCircle, FileSignature, CheckCircle2, FileDown, Award } from 'lucide-react';
@@ -50,6 +51,15 @@ export default function StudentProfile() {
   const [regModal, setRegModal] = useState(false);
   const [newRegId, setNewRegId] = useState('');
   const [savingReg, setSavingReg] = useState(false);
+
+  const [progModal, setProgModal] = useState(false);
+  const [newProgId, setNewProgId] = useState('');
+  const [savingProg, setSavingProg] = useState(false);
+
+  const [batchesList, setBatchesList] = useState([]);
+  const [batchModal, setBatchModal] = useState(false);
+  const [newBatchId, setNewBatchId] = useState('');
+  const [savingBatch, setSavingBatch] = useState(false);
   
   // For lazy loading lessons
   const [lessonsMap, setLessonsMap] = useState({});
@@ -60,13 +70,15 @@ export default function StudentProfile() {
       studentsApi.getStudentDetails(id),
       import('../../api/client').then(client => client.default.get('/form-questions')),
       programsApi.list({ limit: 100 }).catch(() => ({ data: [] })),
-      semestersApi.getStudentCyclicStatus(id).catch(() => null)
-    ]).then(([studentRes, questionsRes, programsRes, cyclicRes]) => {
+      semestersApi.getStudentCyclicStatus(id).catch(() => null),
+      batchesApi.list().catch(() => ({ data: [] }))
+    ]).then(([studentRes, questionsRes, programsRes, cyclicRes, batchesRes]) => {
       if (cyclicRes) setCyclicStatus(cyclicRes.data || cyclicRes);
       setData(studentRes.data?.data || studentRes.data);
       setQuestions(questionsRes.data?.data || questionsRes.data || []);
       setProgramsList(programsRes.data?.data || programsRes.data || []);
-      
+      const bList = batchesRes?.data?.data || batchesRes?.data || batchesRes || [];
+      setBatchesList(Array.isArray(bList) ? bList : []);
     }).catch((err) => {
       console.error('Failed to load student profile', err);
     }).finally(() => {
@@ -159,11 +171,53 @@ export default function StudentProfile() {
         profile: { ...prev.profile, registrationId: newRegId.trim() }
       }));
       setRegModal(false);
-      toast.success('Registration ID updated successfully!');
+      toast.success('ATA Reg. No. updated successfully!');
     } catch (err) {
-      toast.error('Failed to update Registration ID');
+      toast.error('Failed to update ATA Reg. No.');
     } finally {
       setSavingReg(false);
+    }
+  };
+
+  const handleUpdateProgram = async (e) => {
+    if (e) e.preventDefault();
+    if (!newProgId) return;
+    setSavingProg(true);
+    try {
+      await studentsApi.update(id, { programId: newProgId });
+      setData(prev => ({
+        ...prev,
+        profile: { ...prev.profile, programId: newProgId }
+      }));
+      setProgModal(false);
+      toast.success('Degree program updated successfully!');
+      try {
+        const cyclicRes = await semestersApi.getStudentCyclicStatus(id, newProgId);
+        setCyclicStatus(cyclicRes.data?.data || cyclicRes.data || null);
+      } catch (e) {}
+    } catch (err) {
+      toast.error('Failed to update degree program');
+    } finally {
+      setSavingProg(false);
+    }
+  };
+
+  const handleUpdateBatch = async (e) => {
+    if (e) e.preventDefault();
+    if (!newBatchId) return;
+    setSavingBatch(true);
+    try {
+      await studentsApi.update(id, { batchId: newBatchId });
+      setData(prev => ({
+        ...prev,
+        profile: { ...prev.profile, batchId: newBatchId }
+      }));
+      setBatchModal(false);
+      toast.success('Cohort / Batch updated successfully!');
+    } catch (err) {
+      toast.error('Failed to update cohort batch');
+    } finally {
+      setSavingBatch(false);
     }
   };
   const handleDownloadTranscript = async () => {
@@ -233,6 +287,22 @@ export default function StudentProfile() {
     programsMap[pId].batches[bId].semesters[sId].courses.push(e);
   });
 
+  // Resolve target program for student (from direct programId or interestedCourse in registration)
+  let rawCp = profile.customProfile;
+  while (typeof rawCp === 'string') {
+    try { rawCp = JSON.parse(rawCp); } catch (e) { break; }
+  }
+  const targetProgramId = profile.programId || rawCp?.interestedCourse;
+  const currentProgram = programsList.find(p => 
+    (p.id || p._id) === targetProgramId || 
+    p.name?.toLowerCase().trim() === String(targetProgramId || '').toLowerCase().trim()
+  ) || null;
+
+  const targetTotalSubjects = currentProgram?.totalSubjects ?? cyclicStatus?.totalSubjects ?? (currentProgram?.name === 'Doctor of Ministry' ? 10 : (currentProgram?.name === 'Master of Divinity' ? 30 : 20));
+  const targetTotalSemesters = currentProgram?.totalSemesters ?? cyclicStatus?.totalSemesters ?? (currentProgram?.name === 'Doctor of Ministry' ? 1 : (currentProgram?.name === 'Master of Divinity' ? 6 : 4));
+  const isDMin = /doctor\s*of\s*ministry|d\.?min/i.test(currentProgram?.name || '') || cyclicStatus?.isDMin;
+  const currentBatch = batchesList.find(b => (b.id || b._id) === profile.batchId) || null;
+
   return (
     <div className="page">
       <Link to=".." className="row text-muted" style={{ marginBottom: 'var(--sp-4)', fontSize: 'var(--fs-xs)', fontWeight: 600 }}>
@@ -264,7 +334,7 @@ export default function StudentProfile() {
         <Card style={{ padding: 'var(--sp-5)' }}>
           <p className="section-title">Personal Details</p>
           <div className="stack" style={{ gap: 8 }}>
-            <Row label="Registration ID" value={
+            <Row label="ATA Reg. No." value={
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <strong style={{ color: '#4338ca', fontSize: '13px' }}>{profile.registrationId || 'Not Assigned'}</strong>
                 <button
@@ -272,7 +342,33 @@ export default function StudentProfile() {
                   onClick={() => { setNewRegId(profile.registrationId || ''); setRegModal(true); }}
                   style={{ background: 'none', border: 'none', color: 'var(--color-primary-600)', cursor: 'pointer', fontSize: '11px', textDecoration: 'underline', fontWeight: 700 }}
                 >
-                  {profile.registrationId ? 'Edit' : '+ Set ID'}
+                  {profile.registrationId ? 'Edit' : '+ Set ATA Reg. No.'}
+                </button>
+              </div>
+            } />
+            <Row label="Degree Program" value={
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <strong style={{ color: '#4338ca', fontSize: '13px' }}>{currentProgram?.name || 'Not Assigned'}</strong>
+                <button
+                  type="button"
+                  onClick={() => { setNewProgId(currentProgram?.id || profile.programId || ''); setProgModal(true); }}
+                  style={{ background: 'none', border: 'none', color: 'var(--color-primary-600)', cursor: 'pointer', fontSize: '11px', textDecoration: 'underline', fontWeight: 700 }}
+                >
+                  Edit / Change
+                </button>
+              </div>
+            } />
+            <Row label="Cohort / Batch" value={
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <strong style={{ color: '#4338ca', fontSize: '13px' }}>
+                  {currentBatch?.name || profile.batch?.name || 'Not Assigned'}
+                </strong>
+                <button
+                  type="button"
+                  onClick={() => { setNewBatchId(currentBatch?.id || profile.batchId || ''); setBatchModal(true); }}
+                  style={{ background: 'none', border: 'none', color: 'var(--color-primary-600)', cursor: 'pointer', fontSize: '11px', textDecoration: 'underline', fontWeight: 700 }}
+                >
+                  Edit / Change
                 </button>
               </div>
             } />
@@ -308,7 +404,7 @@ export default function StudentProfile() {
       {/* Overall Course Completion Metrics */}
       {(() => {
         const globalCompleted = (enrollments || []).filter(e => (e.progressPercentage || 0) >= 100).length;
-        const globalTotal = enrollments?.[0]?.program?.totalSubjects || enrollments?.length || 0;
+        const globalTotal = targetTotalSubjects || currentProgram?.totalSubjects || enrollments?.[0]?.program?.totalSubjects || 0;
         return (
           <div className="form-grid" style={{ marginBottom: 'var(--sp-8)' }}>
             <Card style={{ padding: 'var(--sp-5)' }}>
@@ -398,6 +494,11 @@ export default function StudentProfile() {
                     {globalCompleted} / {globalTotal}
                   </span>
                 } />
+                <Row label="Degree Program" value={
+                  <strong style={{ color: 'var(--color-primary-700)', fontWeight: 700 }}>
+                    {currentProgram?.name || 'Pending Program'} ({globalTotal} Subjects)
+                  </strong>
+                } />
                 <Row label="Enrolled Courses" value={stats.totalCourses} />
                 <Row label="Exams Taken" value={stats.totalExamsAttempted} />
                 <Row label="Registered On" value={profile.createdAt ? new Date(profile.createdAt).toLocaleDateString() : '—'} />
@@ -418,8 +519,12 @@ export default function StudentProfile() {
                 🔄
               </span>
               <div>
-                <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 800, color: '#1e1b4b' }}>ATA Academic Carousel & Backlog Queue</h3>
-                <p style={{ margin: 0, fontSize: '13px', color: '#6366f1' }}>Single-attempt exam cycle & semester rollover tracking</p>
+                <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 800, color: '#1e1b4b' }}>
+                  {isDMin ? 'ATA Doctoral Academic Progress (10 Theory & Modular Subjects)' : 'ATA Academic Carousel & Backlog Queue'}
+                </h3>
+                <p style={{ margin: 0, fontSize: '13px', color: '#6366f1' }}>
+                  {isDMin ? 'Modular seminars, research methodology and theory subjects' : 'Single-attempt exam cycle & semester rollover tracking'}
+                </p>
               </div>
             </div>
             <div style={{ display: 'flex', gap: '8px' }}>
@@ -427,7 +532,7 @@ export default function StudentProfile() {
                 Cycle Round {cyclicStatus.cyclicProgress?.currentCycleRound || 1}
               </span>
               <span style={{ padding: '4px 12px', background: '#e0e7ff', color: '#3730a3', borderRadius: '20px', fontSize: '12px', fontWeight: 700 }}>
-                Active: Semester {cyclicStatus.currentSemesterIndex || 1}
+                Active: Semester {cyclicStatus.currentSemesterIndex || 1} of {targetTotalSemesters}
               </span>
             </div>
           </div>
@@ -436,7 +541,7 @@ export default function StudentProfile() {
             <div style={{ padding: '12px 16px', background: '#fff', borderRadius: '8px', border: '1px solid #e0e7ff' }}>
               <span style={{ fontSize: '12px', color: '#64748b' }}>Passed Subjects</span>
               <h4 style={{ margin: '4px 0 0', fontSize: '20px', fontWeight: 800, color: '#15803d' }}>
-                {cyclicStatus.passedCount || 0} / {cyclicStatus.totalSubjects || 30}
+                {cyclicStatus.passedCount || 0} / {targetTotalSubjects}
               </h4>
             </div>
             <div style={{ padding: '12px 16px', background: '#fff', borderRadius: '8px', border: '1px solid #e0e7ff' }}>
@@ -462,6 +567,22 @@ export default function StudentProfile() {
                     ⚠️ {c.title || c.id}
                   </span>
                 ))}
+              </div>
+            </div>
+          )}
+
+          {isDMin && (
+            <div style={{ marginTop: '16px', padding: '16px', background: '#fffbeb', border: '1.5px solid #fde68a', borderRadius: '8px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                <div>
+                  <strong style={{ fontSize: '14px', color: '#92400e', display: 'block' }}>Doctoral Dissertation & Modular Project Desk</strong>
+                  <p style={{ margin: '2px 0 0', fontSize: '12px', color: '#b45309' }}>In addition to 10 modular theory subjects, D.Min candidates submit modular research project dissertations for faculty evaluation.</p>
+                </div>
+                <Link to="/admin/dmin-evaluations">
+                  <Button size="sm" variant="outline" style={{ background: '#fff', borderColor: '#d97706', color: '#b45309', fontWeight: 700 }}>
+                    Open D.Min Evaluation Desk →
+                  </Button>
+                </Link>
               </div>
             </div>
           )}
@@ -1014,24 +1135,24 @@ export default function StudentProfile() {
       <Modal
         open={regModal}
         onClose={() => setRegModal(false)}
-        title="Student Registration ID / Roll Number"
+        title="Student ATA Reg. No."
       >
         <form onSubmit={handleUpdateRegistrationId} className="stack" style={{ gap: '1rem' }}>
           <div>
             <label style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
-              Registration ID / Roll No *
+              ATA Reg. No. *
             </label>
             <input
               type="text"
               className="input"
-              placeholder="e.g. 2026/ATA/0042 or REG-1049"
+              placeholder="e.g. 2026/ATA/0042"
               value={newRegId}
               onChange={(e) => setNewRegId(e.target.value)}
               required
               style={{ width: '100%', padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '14px', fontWeight: 700 }}
             />
             <p style={{ fontSize: '11px', color: 'var(--text-muted)', margin: '4px 0 0' }}>
-              This registration number appears on the official academic transcript, grade sheets, and degree certificates.
+              This ATA Registration Number appears on the official academic transcript, grade sheets, and degree certificates.
             </p>
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
@@ -1039,7 +1160,87 @@ export default function StudentProfile() {
               Cancel
             </Button>
             <Button variant="primary" type="submit" loading={savingReg} style={{ fontWeight: 700 }}>
-              Save Registration ID
+              Save ATA Reg. No.
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* EDIT DEGREE PROGRAM MODAL */}
+      <Modal
+        open={progModal}
+        onClose={() => setProgModal(false)}
+        title="Change Student Degree Program"
+      >
+        <form onSubmit={handleUpdateProgram} className="stack" style={{ gap: '1rem' }}>
+          <div>
+            <label style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
+              Degree Program *
+            </label>
+            <select
+              className="input"
+              value={newProgId}
+              onChange={(e) => setNewProgId(e.target.value)}
+              required
+              style={{ width: '100%', padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '14px', fontWeight: 600 }}
+            >
+              <option value="">-- Select Degree Program --</option>
+              {programsList.map(p => (
+                <option key={p.id || p._id} value={p.id || p._id}>
+                  {p.name} ({p.totalSubjects || 30} Subjects)
+                </option>
+              ))}
+            </select>
+            <p style={{ fontSize: '11px', color: 'var(--text-muted)', margin: '4px 0 0' }}>
+              Assigning the correct program aligns the curriculum, required subjects count, and evaluation criteria.
+            </p>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+            <Button variant="outline" type="button" onClick={() => setProgModal(false)}>
+              Cancel
+            </Button>
+            <Button variant="primary" type="submit" loading={savingProg} style={{ fontWeight: 700 }}>
+              Update Program
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* EDIT COHORT BATCH MODAL */}
+      <Modal
+        open={batchModal}
+        onClose={() => setBatchModal(false)}
+        title="Change Student Cohort / Batch"
+      >
+        <form onSubmit={handleUpdateBatch} className="stack" style={{ gap: '1rem' }}>
+          <div>
+            <label style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
+              Cohort / Batch *
+            </label>
+            <select
+              className="input"
+              value={newBatchId}
+              onChange={(e) => setNewBatchId(e.target.value)}
+              required
+              style={{ width: '100%', padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '14px', fontWeight: 600 }}
+            >
+              <option value="">-- Select Cohort / Batch --</option>
+              {batchesList.map(b => (
+                <option key={b.id || b._id} value={b.id || b._id}>
+                  {b.degreeName ? `${b.degreeName} - ${b.name}` : b.name} ({b.status})
+                </option>
+              ))}
+            </select>
+            <p style={{ fontSize: '11px', color: 'var(--text-muted)', margin: '4px 0 0' }}>
+              Assigning the cohort groups students for scheduled live Zoom calls, peer discussions, and batch progression.
+            </p>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+            <Button variant="outline" type="button" onClick={() => setBatchModal(false)}>
+              Cancel
+            </Button>
+            <Button variant="primary" type="submit" loading={savingBatch} style={{ fontWeight: 700 }}>
+              Update Batch
             </Button>
           </div>
         </form>

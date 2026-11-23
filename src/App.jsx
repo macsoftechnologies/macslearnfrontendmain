@@ -119,8 +119,9 @@ function AuthRedirect() {
 }
 
 export default function App() {
+  const hasBase = typeof window !== 'undefined' && window.location.pathname.startsWith('/macslearnfrontend');
   return (
-    <BrowserRouter basename="/macslearnfrontend">
+    <BrowserRouter basename={hasBase ? '/macslearnfrontend' : ''}>
       <ScrollToTop />
       <AuthProvider>
         <Toaster

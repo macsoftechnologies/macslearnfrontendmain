@@ -40,6 +40,7 @@ const GenerateTranscriptPage = () => {
       const res = await manualGradesApi.listGrades(batchId, sem, courseId);
       const studentMap = (res.data || []).map(s => ({
         id: s.studentId,
+        registrationId: s.student?.registrationId || '—',
         name: (s.student?.firstName || 'Student') + ' ' + (s.student?.lastName || ''),
         program: s.student?.program?.name || 'Degree Program',
         conduct: 'Satisfactory',
@@ -141,7 +142,15 @@ const GenerateTranscriptPage = () => {
         loading={loading}
         emptyLabel="No students found."
         columns={[
-          { key: 'id', header: 'Student ID' },
+          { 
+            key: 'registrationId', 
+            header: 'ATA Reg. No.', 
+            render: (r) => r.registrationId && r.registrationId !== '—' ? (
+              <span style={{ fontWeight: 700, color: '#4338ca', fontSize: '13px' }}>{r.registrationId}</span>
+            ) : (
+              <span style={{ color: 'var(--text-muted)', fontSize: '11px', fontStyle: 'italic' }}>Not Assigned</span>
+            )
+          },
           { key: 'name', header: 'Student Name' },
           { key: 'program', header: 'Program' },
           { 

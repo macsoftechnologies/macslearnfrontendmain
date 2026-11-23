@@ -49,6 +49,31 @@ export default function BrowseCourses() {
         </div>
       </div>
 
+      {user?.ataStatus === 'ATA' && (
+        <div style={{
+          background: '#eff6ff',
+          border: '1px solid #bfdbfe',
+          borderRadius: '12px',
+          padding: '14px 18px',
+          marginBottom: 'var(--sp-6)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '14px',
+          flexWrap: 'wrap'
+        }}>
+          <div>
+            <strong style={{ color: '#1e40af', fontSize: '14px' }}>🎓 ATA Accredited Track</strong>
+            <p style={{ margin: '2px 0 0', color: '#1e3a8a', fontSize: '13px', lineHeight: 1.4 }}>
+              You are enrolled in the ATA degree track. Your courses are scheduled semester-by-semester in your degree curriculum. Standalone course purchases are restricted.
+            </p>
+          </div>
+          <Button size="sm" onClick={() => navigate('/student/programs')}>
+            Go to My Program
+          </Button>
+        </div>
+      )}
+
       <div className="row" style={{ marginBottom: 'var(--sp-6)' }}>
         <SearchBar value={search} onChange={setSearch} placeholder="Search courses…" />
       </div>

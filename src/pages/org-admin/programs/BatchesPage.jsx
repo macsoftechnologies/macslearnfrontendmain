@@ -6,9 +6,11 @@ import Button from '../../../components/ui/Button';
 import DataTable from '../../../components/ui/DataTable';
 import Modal from '../../../components/ui/Modal';
 import Input, { Field, Select } from '../../../components/ui/Input';
+import SearchBar from '../../../components/ui/SearchBar';
 import ConfirmDialog from '../../../components/ui/ConfirmDialog';
 import * as academicBatchesApi from '../../../api/academicBatches';
 import * as programsApi from '../../../api/programs';
+import * as regionsApi from '../../../api/regions';
 
 import client from '../../../api/client';
 
@@ -16,6 +18,9 @@ const BatchesPage = () => {
   const navigate = useNavigate();
   const [batches, setBatches] = useState([]);
   const [programs, setPrograms] = useState([]);
+  const [regions, setRegions] = useState([]);
+  const [selectedRegionId, setSelectedRegionId] = useState('');
+  const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [formData, setFormData] = useState({ name: '', programId: '', startDate: '', endDate: '', enrollmentOpenDate: '', enrollmentCloseDate: '', status: 'UPCOMING', maxStudents: '' });
@@ -30,12 +35,13 @@ const BatchesPage = () => {
 
   const [batchStudentCounts, setBatchStudentCounts] = useState({});
 
-  const fetchBatches = async () => {
+  const fetchBatches = async (regId = selectedRegionId) => {
     setLoading(true);
     try {
+      const enrollUrl = `/enrollments?limit=500${regId ? `&regionId=${regId}` : ''}`;
       const [res, enrollmentsRes] = await Promise.all([
-        academicBatchesApi.list(),
-        client.get('/enrollments?limit=500').catch(() => null),
+        academicBatchesApi.list(regId ? { regionId: regId } : {}),
+        client.get(enrollUrl).catch(() => null),
       ]);
       const arr = res?.data?.data || res?.data || res;
       setBatches(Array.isArray(arr) ? arr : []);
@@ -75,9 +81,21 @@ const BatchesPage = () => {
     } catch (err) {}
   };
 
+  const fetchRegions = async () => {
+    try {
+      const res = await regionsApi.list();
+      const arr = res?.data?.data || res?.data || res || [];
+      setRegions(Array.isArray(arr) ? arr : []);
+    } catch (err) {}
+  };
+
   useEffect(() => {
-    fetchBatches();
+    fetchBatches(selectedRegionId);
+  }, [selectedRegionId]);
+
+  useEffect(() => {
     fetchPrograms();
+    fetchRegions();
   }, []);
 
   const handleSave = async () => {
@@ -194,6 +212,16 @@ const BatchesPage = () => {
     }
   };
 
+  const filteredBatches = batches.filter((b) => {
+    if (search.trim()) {
+      const q = search.toLowerCase();
+      const nameMatch = (b.name || '').toLowerCase().includes(q);
+      const progMatch = (b.degreeName || '').toLowerCase().includes(q);
+      if (!nameMatch && !progMatch) return false;
+    }
+    return true;
+  });
+
   return (
     <div className="page">
       <div className="page-head">
@@ -203,6 +231,22 @@ const BatchesPage = () => {
           <p className="page-subtitle">Manage student cohorts (e.g., M.Div Fall 2026).</p>
         </div>
         <Button icon={Plus} onClick={openCreate}>Create Batch</Button>
+      </div>
+
+      <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 'var(--sp-3)', marginBottom: 'var(--sp-4)', flexWrap: 'wrap' }}>
+        <div style={{ minWidth: 180 }}>
+          <Select value={selectedRegionId} onChange={(e) => setSelectedRegionId(e.target.value)}>
+            <option value="">All Regions</option>
+            {regions.map((r) => (
+              <option key={r.id || r._id} value={r.id || r._id}>
+                {r.name}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <div style={{ minWidth: 240 }}>
+          <SearchBar value={search} onChange={setSearch} placeholder="Search batches…" />
+        </div>
       </div>
 
       <DataTable
@@ -227,7 +271,7 @@ const BatchesPage = () => {
             ),
           },
         ]}
-        rows={batches}
+        rows={filteredBatches}
       />
 
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editId ? "Edit Batch" : "Create Batch"} width={500}>

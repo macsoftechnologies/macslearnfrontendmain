@@ -52,12 +52,15 @@ export default function BrowsePrograms() {
 
       // 2. If no direct enrollment record yet, match strictly against registered profile details
       if (matched.length === 0) {
-        const cp = user?.customProfile || {};
-        const interested = cp.interestedCourse || 
-                           cp['Course you are interested in'] ||
-                           cp.courseInterestedIn ||
-                           cp.course ||
-                           cp.program ||
+        let cp = user?.customProfile || {};
+        while (typeof cp === 'string') {
+          try { cp = JSON.parse(cp); } catch (e) { break; }
+        }
+        const interested = cp?.interestedCourse || 
+                           cp?.['Course you are interested in'] ||
+                           cp?.courseInterestedIn ||
+                           cp?.course ||
+                           cp?.program ||
                            user?.programName ||
                            user?.programId;
         if (interested) {
@@ -90,8 +93,8 @@ export default function BrowsePrograms() {
         return;
       }
 
-      // If multiple matched, or fallback to all published programs for this institution
-      setAssignedPrograms(matched.length > 0 ? matched : allProgs);
+      // Show ONLY matched programs for this student (never leak all other degrees)
+      setAssignedPrograms(matched);
       setLoading(false);
     }).catch(() => {
       setLoading(false);

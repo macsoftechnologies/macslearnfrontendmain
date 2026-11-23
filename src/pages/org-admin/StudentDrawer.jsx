@@ -42,6 +42,7 @@ export default function StudentDrawer({ open, onClose, onCreated, student = null
           fullName: student.fullName || '',
           email: student.email || '',
           mobile: student.mobile || '',
+          registrationId: student.registrationId || student.customProfile?.registrationId || '',
           password: '',
           regionId: student.regionId?._id || student.regionId || '',
           ataStatus: student.customProfile?.ataStatus || ''
@@ -66,7 +67,7 @@ export default function StudentDrawer({ open, onClose, onCreated, student = null
           });
         }
       } else {
-        setForm({ fullName: '', email: '', mobile: '', password: '', regionId: '', ataStatus: '' });
+        setForm({ fullName: '', email: '', mobile: '', registrationId: '', password: '', regionId: '', ataStatus: '' });
         setCustomProfile({
           countryOfCitizenship: '', countryLivingIn: '',
           documents: {
@@ -171,6 +172,7 @@ export default function StudentDrawer({ open, onClose, onCreated, student = null
       if (student) {
         await studentsApi.update(student._id || student.id, {
           fullName: form.fullName, mobile: form.mobile, regionId: form.regionId,
+          registrationId: form.registrationId ? form.registrationId.trim() : null,
           customProfile: payload.customProfile
         });
         toast.success('Student updated successfully');
@@ -252,6 +254,9 @@ export default function StudentDrawer({ open, onClose, onCreated, student = null
           <div className="form-grid">
             <Field label="Mobile Number" required error={errors.mobile}>
               <Input type="tel" name="mobile" value={form.mobile} onChange={(e) => { e.target.value = e.target.value.replace(/[^0-9+\-\s()]/g, ''); handleChange(e); }} placeholder="+91 98765 43210" />
+            </Field>
+            <Field label="ATA Reg. No.">
+              <Input name="registrationId" value={form.registrationId || ''} onChange={handleChange} placeholder="e.g. 2026/ATA/0042" />
             </Field>
             {!student && (
               <Field label="Temporary Password" required error={errors.password}>

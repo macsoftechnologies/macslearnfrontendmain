@@ -1,7 +1,7 @@
 import {
   LayoutDashboard, Calendar, Building2, CreditCard, ScrollText, Users, GraduationCap,
   BookOpen, FolderTree, ClipboardList, Wallet, BarChart3, Settings,
-  FileCheck2, Compass, Library, Award, Receipt, Shield, Clock
+  FileCheck2, Compass, Library, Award, Receipt, Shield, Clock, Video, MessageSquare
 } from 'lucide-react';
 
 export const NAV = {
@@ -26,6 +26,8 @@ export const NAV = {
     { to: '/admin/programs', label: 'Programs & Degrees', icon: GraduationCap },
     { to: '/admin/semesters', label: 'Semesters', icon: Clock },
     { to: '/admin/courses', label: 'Course Catalog', icon: BookOpen },
+    { to: '/admin/live-sessions', label: 'Live Sessions (Zoom)', icon: Video },
+    { to: '/admin/chat', label: 'Discussions & Chat', icon: MessageSquare },
     { to: '/admin/batches', label: 'Cohorts / Batches', icon: FolderTree },
     { to: '/admin/certificate-templates', label: 'Certificate Templates', icon: Award },
     
@@ -49,6 +51,8 @@ export const NAV = {
   FACULTY: [
     { to: '/faculty/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { to: '/faculty/courses', label: 'My Courses', icon: BookOpen },
+    { to: '/faculty/live-sessions', label: 'Live Sessions (Zoom)', icon: Video },
+    { to: '/faculty/chat', label: 'Discussions & Chat', icon: MessageSquare },
     { to: '/faculty/grading-queue', label: 'Grading Queue', icon: ClipboardList },
     { to: '/faculty/exam-reviews', label: 'Review Exams', icon: FileCheck2 },
     { to: '/faculty/program-expiry', label: 'Program Expiry', icon: Clock },
@@ -57,6 +61,8 @@ export const NAV = {
     { to: '/student/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { to: '/student/programs', label: 'My Program', icon: GraduationCap },
     { to: '/student/my-courses', label: 'My Courses', icon: Library },
+    { to: '/student/live-sessions', label: 'Live Sessions (Zoom)', icon: Video },
+    { to: '/student/chat', label: 'Discussions & Chat', icon: MessageSquare },
     { to: '/student/results', label: 'Results', icon: FileCheck2 },
     { to: '/student/certificates', label: 'Certificates', icon: Award },
     { to: '/student/payments', label: 'Payments', icon: Receipt },

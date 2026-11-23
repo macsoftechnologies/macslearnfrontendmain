@@ -28,13 +28,21 @@ export default function CourseOverview() {
   const [loading, setLoading] = useState(true);
   const [enrolling, setEnrolling] = useState(false);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [isAtaLocked, setIsAtaLocked] = useState(false);
+  const [activeSemName, setActiveSemName] = useState('');
+
+  const isAtaStudent = user?.ataStatus === 'ATA';
 
   useEffect(() => {
     Promise.allSettled([
       coursesApi.getById(id), 
       contentApi.listModules(id).catch(() => ({ data: { data: [] } }))
-    ]).then(([c, m]) => {
-      if (c.status === 'fulfilled') setCourse(c.value.data?.data || null);
+    ]).then(async ([c, m]) => {
+      let fetchedCourse = null;
+      if (c.status === 'fulfilled') {
+        fetchedCourse = c.value.data?.data || null;
+        setCourse(fetchedCourse);
+      }
       if (m.status === 'fulfilled') setModules(m.value?.data?.data || []);
       
       const userId = user?.id || user?._id;
@@ -52,11 +60,38 @@ export default function CourseOverview() {
           }
           setLoading(false);
         }).catch(() => setLoading(false));
+
+        // ATA Semester Validation Check
+        if (isAtaStudent && programId) {
+          try {
+            const [cyclicRes, semsRes] = await Promise.all([
+              client.get(`/semesters/student/${userId}/cyclic-status?programId=${programId}`).catch(() => null),
+              client.get(`/semesters?programId=${programId}`).catch(() => null),
+            ]);
+            const sList = Array.isArray(semsRes?.data) ? semsRes.data : (Array.isArray(semsRes?.data?.data) ? semsRes.data.data : []);
+            sList.sort((a, b) => {
+              const numA = parseInt((a.name || a.term || '').replace(/\D/g, '')) || 0;
+              const numB = parseInt((b.name || b.term || '').replace(/\D/g, '')) || 0;
+              return numA - numB;
+            });
+            const semNum = cyclicRes?.data?.currentSemesterNumber || 1;
+            const activeSemester = sList[semNum - 1] || sList[0];
+            if (activeSemester) {
+              setActiveSemName(activeSemester.name || `Semester ${semNum}`);
+              const courseSemId = fetchedCourse?.semesterId || fetchedCourse?.semester?.id;
+              const semCourses = activeSemester.courseIds || [];
+              const isAllowed = semCourses.includes(id) || courseSemId === activeSemester.id;
+              if (!isAllowed) {
+                setIsAtaLocked(true);
+              }
+            }
+          } catch (e) {}
+        }
       } else {
         setLoading(false);
       }
     });
-  }, [id, user]);
+  }, [id, user, isAtaStudent, programId]);
 
   const enroll = async () => {
     setEnrolling(true);
@@ -177,6 +212,24 @@ export default function CourseOverview() {
               </p>
               {isEnrolled ? (
                 <Button full size="lg" onClick={() => navigate(`/student/my-courses/${id}/learn`)}>Go to Course</Button>
+              ) : isAtaStudent && !programId ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <Button full size="lg" variant="primary" onClick={() => navigate('/student/programs')}>
+                    Go to My Program
+                  </Button>
+                  <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: 0, textAlign: 'center', lineHeight: 1.4 }}>
+                    🎓 ATA Accredited Track: Subjects must be enrolled term-by-term through your degree program.
+                  </p>
+                </div>
+              ) : isAtaStudent && isAtaLocked ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <Button full size="lg" disabled style={{ opacity: 0.65, cursor: 'not-allowed', background: '#94a3b8', color: '#fff', border: 'none' }}>
+                    🔒 Locked — Future Term Subject
+                  </Button>
+                  <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: 0, textAlign: 'center', lineHeight: 1.4 }}>
+                    ATA Restriction: You are currently active in <strong>{activeSemName}</strong>. This subject will unlock when your cohort progresses to this term.
+                  </p>
+                </div>
               ) : (
                 <Button full size="lg" onClick={() => {
                   if (displayPrice !== 'Free') {
