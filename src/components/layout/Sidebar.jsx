@@ -32,7 +32,15 @@ export default function Sidebar({ role, user, open, onNavigate }) {
     };
   }, [role]);
   
+  const isThesisStudent = role === 'STUDENT' && user?.programType === 'THESIS_BASED';
+
   const items = allItems.filter(item => {
+    // D1: Thesis-based (D.Min) students see only Dashboard, My Theses (/student/results), Certificates, and Payments
+    if (isThesisStudent) {
+      const allowedPaths = ['/student/dashboard', '/student/results', '/student/certificates', '/student/payments'];
+      return allowedPaths.includes(item.to);
+    }
+
     // Collect the user's effective permissions (normalized by AuthContext)
     const perms = user?.permissions || [];
     

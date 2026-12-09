@@ -49,9 +49,12 @@ export default function Students() {
   const [semesters, setSemesters] = useState([]);
   const [regions, setRegions] = useState([]);
   const [regionId, setRegionId] = useState('');
+  const [track, setTrack] = useState('');
+  const [programId, setProgramId] = useState('');
+  const [batchId, setBatchId] = useState('');
   const [search, setSearch] = useState('');
 
-  const activeList = usePagination(studentsApi.list, { search, regionId }, 10);
+  const activeList = usePagination(studentsApi.list, { search, regionId, track, programId, batchId }, 10);
   const pendingList = usePagination(studentsApi.listPending, { search, regionId }, 10);
   const list = tab === 'active' ? activeList : pendingList;
   const filteredBatches = approvalForm.programId
@@ -85,14 +88,20 @@ export default function Students() {
     setInterviewModalTarget(student);
   };
 
+  const [scheduledConfirmInfo, setScheduledConfirmInfo] = useState(null);
+
   const doScheduleInterview = async () => {
-    if (!interviewForm.zoomMeetingUrl) {
-      toast.error('Please enter a Zoom meeting URL');
-      return;
-    }
     try {
-      await studentsApi.scheduleInterview(interviewModalTarget._id || interviewModalTarget.id, interviewForm);
-      toast.success('Interview scheduled successfully! Meeting details updated.');
+      const res = await studentsApi.scheduleInterview(interviewModalTarget._id || interviewModalTarget.id, interviewForm);
+      const payload = res?.data?.data || res?.data || {};
+      toast.success('Interview scheduled successfully!');
+      if (payload.confirmLink) {
+        setScheduledConfirmInfo({
+          studentName: interviewModalTarget?.fullName,
+          confirmLink: payload.confirmLink,
+          zoomMeetingUrl: payload.zoomMeetingUrl || interviewForm.zoomMeetingUrl || '',
+        });
+      }
       setInterviewModalTarget(null);
       pendingList.refresh();
     } catch (e) {
@@ -172,10 +181,12 @@ export default function Students() {
 
     const selectedProgId = prog ? (prog.id || prog._id) : '';
     const { primaryAutoBatch } = computeBatchOptionsForProgram(prog, student);
+    const defaultAta = student.ataStatus || (student.regionId?.isAta ? 'ATA' : 'NON_ATA');
 
     setApprovalForm({
       registrationId: student.registrationId || cp?.registrationId || '',
       programId: selectedProgId,
+      ataStatus: defaultAta,
       enrollmentTiming: 'PURCHASE', // 'PURCHASE' | 'IMMEDIATE'
       batchId: student.batchId || '',
       semesterId: student.semesterId || '',
@@ -249,12 +260,39 @@ export default function Students() {
           </Button>
         </div>
         <div style={{ display: 'flex', gap: 'var(--sp-3)', alignItems: 'center', flexWrap: 'wrap' }}>
-          <div style={{ minWidth: 170 }}>
+          <div style={{ minWidth: 150 }}>
             <Select value={regionId} onChange={(e) => setRegionId(e.target.value)}>
               <option value="">All Regions</option>
               {regions.map((r) => (
                 <option key={r.id || r._id} value={r.id || r._id}>
                   {r.name}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div style={{ minWidth: 140 }}>
+            <Select value={track} onChange={(e) => setTrack(e.target.value)}>
+              <option value="">All Tracks</option>
+              <option value="ATA">ATA</option>
+              <option value="NON_ATA">NON-ATA</option>
+            </Select>
+          </div>
+          <div style={{ minWidth: 170 }}>
+            <Select value={programId} onChange={(e) => setProgramId(e.target.value)}>
+              <option value="">All Programs</option>
+              {programs.map((p) => (
+                <option key={p.id || p._id} value={p.id || p._id}>
+                  {p.name}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div style={{ minWidth: 180 }}>
+            <Select value={batchId} onChange={(e) => setBatchId(e.target.value)}>
+              <option value="">All Batches</option>
+              {batches.map((b) => (
+                <option key={b.id || b._id} value={b.id || b._id}>
+                  {b.name}
                 </option>
               ))}
             </Select>
@@ -433,11 +471,11 @@ export default function Students() {
             Enter the Zoom meeting link and schedule time. Both candidate and administration can use this link for the admission interview.
           </p>
 
-          <Field label="Zoom Meeting URL" required>
+          <Field label="Zoom Meeting URL (optional — auto-created if left blank)">
             <Input 
               value={interviewForm.zoomMeetingUrl} 
               onChange={(e) => setInterviewForm(f => ({ ...f, zoomMeetingUrl: e.target.value }))} 
-              placeholder="https://zoom.us/j/1234567890" 
+              placeholder="Leave blank to auto-create Zoom meeting, or paste https://zoom.us/j/..." 
             />
           </Field>
 
@@ -475,6 +513,40 @@ export default function Students() {
         </div>
       </Modal>
 
+      <Modal
+        open={!!scheduledConfirmInfo}
+        onClose={() => setScheduledConfirmInfo(null)}
+        title="Interview Scheduled — Student Confirmation Link"
+        subtitle={scheduledConfirmInfo ? `Share this one-time confirmation link with ${scheduledConfirmInfo.studentName}` : ''}
+      >
+        {scheduledConfirmInfo && (
+          <div className="stack" style={{ gap: '0.85rem' }}>
+            <Field label="One-Time Confirmation Link">
+              <div className="row" style={{ gap: '8px' }}>
+                <Input value={scheduledConfirmInfo.confirmLink} readOnly />
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(scheduledConfirmInfo.confirmLink);
+                    toast.success('Confirmation link copied!');
+                  }}
+                >
+                  Copy
+                </Button>
+              </div>
+            </Field>
+            {scheduledConfirmInfo.zoomMeetingUrl && (
+              <Field label="Zoom Meeting URL">
+                <Input value={scheduledConfirmInfo.zoomMeetingUrl} readOnly />
+              </Field>
+            )}
+            <div className="row" style={{ justifyContent: 'flex-end' }}>
+              <Button variant="primary" onClick={() => setScheduledConfirmInfo(null)}>Done</Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
       {/* MODAL 2: STAGE 2 - FINAL APPROVAL & ADMISSION */}
       <Modal 
         open={!!approveModalTarget} 
@@ -496,6 +568,16 @@ export default function Students() {
             >
               <option value="">-- Select Program --</option>
               {programs.map(p => <option key={p.id || p._id} value={p.id || p._id}>{p.name}</option>)}
+            </Select>
+          </Field>
+
+          <Field label="Track (ATA / NON-ATA)" required>
+            <Select
+              value={approvalForm.ataStatus || 'NON_ATA'}
+              onChange={(e) => setApprovalForm(f => ({ ...f, ataStatus: e.target.value }))}
+            >
+              <option value="ATA">ATA (Asia Theological Association)</option>
+              <option value="NON_ATA">NON-ATA</option>
             </Select>
           </Field>
 

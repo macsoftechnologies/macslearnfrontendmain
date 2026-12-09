@@ -28,3 +28,9 @@ export const previewMembers = (courseId, batchId) =>
 
 export const deleteThread = (threadId) =>
   client.delete(`/discussion/threads/${threadId}`);
+export const resolveThread = (threadId) =>
+  client.patch(`/discussion/threads/${threadId}/resolve`);
+export const moderateThread = (threadId, data) =>
+  client.patch(`/discussion/threads/${threadId}/moderate`, data);
+export const getUnansweredQuestions = () =>
+  client.get('/discussion/unanswered');

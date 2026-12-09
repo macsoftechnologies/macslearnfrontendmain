@@ -13,6 +13,7 @@ import Login from './pages/auth/Login';
 import SuperAdminLogin from './pages/auth/SuperAdminLogin';
 import Register from './pages/auth/Register';
 import RegisterOrganization from './pages/auth/RegisterOrganization';
+import ConfirmInterview from './pages/auth/ConfirmInterview';
 
 // --- Super Admin (lazy) ---
 import SuperAdminDashboard from './pages/super-admin/Dashboard';
@@ -30,6 +31,7 @@ import GlobalStudents from './pages/super-admin/Students';
 import AdminDashboard from './pages/org-admin/Dashboard';
 import Students from './pages/org-admin/Students';
 import StudentProfile from './pages/org-admin/StudentProfile';
+import StudentActivity from './pages/org-admin/StudentActivity';
 import Faculty from './pages/org-admin/Faculty';
 import FacultyProfile from './pages/org-admin/FacultyProfile';
 import ContentApprovals from './pages/org-admin/ContentApprovals';
@@ -38,8 +40,9 @@ import Courses from './pages/org-admin/Courses';
 import CourseForm from './pages/org-admin/CourseForm';
 import CourseDetail from './pages/org-admin/CourseDetail';
 import LiveSessions from './pages/org-admin/LiveSessions';
-import ChatHub from './pages/shared/ChatHub';
 import StudentLiveSessions from './pages/student/StudentLiveSessions';
+import MyJourney from './pages/student/MyJourney';
+import UnansweredQuestions from './pages/shared/UnansweredQuestions';
 import LessonPreview from './pages/org-admin/LessonPreview';
 import Regions from './pages/org-admin/Regions';
 import Enrollments from './pages/org-admin/Enrollments';
@@ -141,6 +144,7 @@ export default function App() {
             <Route path="/super-admin/login" element={<SuperAdminLogin />} />
             <Route path="/register" element={<AuthRedirect />} />
             <Route path="/:slug/register" element={<Register />} />
+            <Route path="/confirm-interview" element={<ConfirmInterview />} />
             <Route path="/unauthorized" element={<Unauthorized />} />
 
             {/* SUPER ADMIN */}
@@ -177,6 +181,7 @@ export default function App() {
               <Route path="/admin/dashboard" element={<AdminDashboard />} />
               <Route path="/admin/students" element={<Students />} />
               <Route path="/admin/students/:id" element={<StudentProfile />} />
+              <Route path="/admin/student-activity" element={<StudentActivity />} />
               <Route path="/admin/faculty" element={<Faculty />} />
               <Route path="/admin/faculty/:id" element={<FacultyProfile />} />
               <Route path="/admin/team" element={<OrgTeam />} />
@@ -191,7 +196,8 @@ export default function App() {
               <Route path="/admin/dmin-evaluations" element={<DMinEvaluations />} />
               <Route path="/admin/courses" element={<Courses />} />
               <Route path="/admin/live-sessions" element={<LiveSessions />} />
-              <Route path="/admin/chat" element={<ChatHub />} />
+              <Route path="/admin/unanswered-questions" element={<UnansweredQuestions />} />
+              <Route path="/admin/chat" element={<Navigate to="/admin/unanswered-questions" replace />} />
               <Route path="/admin/approvals" element={<ContentApprovals />} />
               <Route path="/admin/courses/create" element={<CourseForm />} />
               <Route path="/admin/courses/:id/edit" element={<CourseForm />} />
@@ -235,7 +241,8 @@ export default function App() {
               <Route path="/faculty/program-expiry" element={<ProgramExpiryReport userRole="FACULTY" />} />
               <Route path="/faculty/courses" element={<FacultyCourses />} />
               <Route path="/faculty/live-sessions" element={<LiveSessions />} />
-              <Route path="/faculty/chat" element={<ChatHub />} />
+              <Route path="/faculty/unanswered-questions" element={<UnansweredQuestions />} />
+              <Route path="/faculty/chat" element={<Navigate to="/faculty/unanswered-questions" replace />} />
               <Route path="/faculty/courses/create" element={<CourseForm />} />
               <Route path="/faculty/courses/:id/edit" element={<CourseForm />} />
               <Route path="/faculty/courses/:id" element={<FacultyCourseHub />} />
@@ -267,7 +274,8 @@ export default function App() {
               <Route path="/student/courses/:id" element={<CourseOverview />} />
               <Route path="/student/my-courses" element={<MyCourses />} />
               <Route path="/student/live-sessions" element={<StudentLiveSessions />} />
-              <Route path="/student/chat" element={<ChatHub />} />
+              <Route path="/student/journey" element={<MyJourney />} />
+              <Route path="/student/chat" element={<Navigate to="/student/dashboard" replace />} />
               <Route path="/student/my-courses/:id/learn" element={<CoursePlayer />} />
               <Route path="/student/my-courses/:id/exams/:examId/take" element={<TakeExam />} />
               <Route path="/student/my-courses/:id/exams/:examId/attempts/:attemptId/review" element={<ExamAttemptReview />} />

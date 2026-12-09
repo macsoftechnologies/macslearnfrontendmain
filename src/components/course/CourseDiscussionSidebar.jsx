@@ -10,7 +10,7 @@ import Input from '../ui/Input';
 import PageLoader from '../ui/PageLoader';
 import './CourseDiscussionSidebar.css';
 
-export default function CourseDiscussionSidebar({ isOpen, onClose, courseId }) {
+export default function CourseDiscussionSidebar({ isOpen, onClose, courseId, lessonId = null, currentVideoTime = null }) {
   const { user } = useAuth();
   const [view, setView] = useState('channels'); // 'channels' | 'chat' | 'new_thread'
   const [threads, setThreads] = useState([]);
@@ -38,7 +38,12 @@ export default function CourseDiscussionSidebar({ isOpen, onClose, courseId }) {
   };
 
   // New Thread State
-  const [newThreadForm, setNewThreadForm] = useState({ title: '', content: '' });
+  const [newThreadForm, setNewThreadForm] = useState({
+    title: '',
+    content: '',
+    isPrivate: false,
+    videoTimeSeconds: '',
+  });
 
   useEffect(() => {
     if (isOpen && view === 'channels') {
@@ -130,13 +135,24 @@ export default function CourseDiscussionSidebar({ isOpen, onClose, courseId }) {
     e.preventDefault();
     setSending(true);
     try {
-      await discussionApi.createThread(courseId, newThreadForm);
+      const payload = {
+        title: newThreadForm.title,
+        content: newThreadForm.content,
+        ...(lessonId ? { lessonId } : {}),
+        ...(newThreadForm.isPrivate ? { isPrivate: true } : {}),
+        ...(newThreadForm.videoTimeSeconds !== '' && newThreadForm.videoTimeSeconds !== null
+          ? { videoTimeSeconds: Number(newThreadForm.videoTimeSeconds) }
+          : currentVideoTime !== null && currentVideoTime !== undefined
+            ? { videoTimeSeconds: Math.floor(Number(currentVideoTime)) }
+            : {}),
+      };
+      await discussionApi.createThread(courseId, payload);
       toast.success('Channel created');
-      setNewThreadForm({ title: '', content: '' });
+      setNewThreadForm({ title: '', content: '', isPrivate: false, videoTimeSeconds: '' });
       setView('channels');
       loadThreads();
     } catch (err) {
-      toast.error('Failed to create channel');
+      toast.error(err.response?.data?.message || 'Failed to create channel');
     } finally {
       setSending(false);
     }
@@ -263,6 +279,27 @@ export default function CourseDiscussionSidebar({ isOpen, onClose, courseId }) {
                     placeholder="What do you want to discuss?"
                     required
                   />
+                </div>
+                <div className="form-group">
+                  <label>Video Timestamp (seconds, optional)</label>
+                  <Input
+                    type="number"
+                    min="0"
+                    value={newThreadForm.videoTimeSeconds}
+                    onChange={e => setNewThreadForm(f => ({ ...f, videoTimeSeconds: e.target.value }))}
+                    placeholder={currentVideoTime ? String(Math.floor(Number(currentVideoTime))) : 'e.g. 125'}
+                  />
+                </div>
+                <div className="form-group" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexDirection: 'row' }}>
+                  <input
+                    id="discussion-private-toggle"
+                    type="checkbox"
+                    checked={newThreadForm.isPrivate}
+                    onChange={e => setNewThreadForm(f => ({ ...f, isPrivate: e.target.checked }))}
+                  />
+                  <label htmlFor="discussion-private-toggle" style={{ margin: 0, cursor: 'pointer' }}>
+                    Private (only visible to you and faculty/admin)
+                  </label>
                 </div>
                 <Button type="submit" loading={sending} style={{ marginTop: 'auto' }}>Create Channel</Button>
               </form>

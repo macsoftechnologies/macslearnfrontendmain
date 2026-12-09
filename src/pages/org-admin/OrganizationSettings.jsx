@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import * as organizationsApi from '../../api/organizations';
-import { extractErrorMessages } from '../../api/client';
-import Input, { Field, Textarea } from '../../components/ui/Input';
+import client, { extractErrorMessages } from '../../api/client';
+import Input, { Field, Textarea, Select } from '../../components/ui/Input';
 import Button from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import FileUploader from '../../components/ui/FileUploader';
@@ -18,20 +18,37 @@ export default function OrganizationSettings() {
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState([]);
   const [showConfirm, setShowConfirm] = useState(false);
+  const [paymentCfg, setPaymentCfg] = useState({
+    provider: 'DUMMY',
+    stripePublishableKey: '',
+    stripeSecretKey: '',
+    stripeWebhookSecret: '',
+    hasStripeSecretKey: false,
+    hasStripeWebhookSecret: false,
+    isTestOrganization: false,
+  });
 
   useEffect(() => {
-    organizationsApi.getMe()
-      .then((res) => {
-        const data = res.data?.data || res.data || {};
-        setOrg({
-          ...data,
-          contactInfo: data.contactInfo || {},
-          zoomConfig: data.zoomConfig || {},
-          vimeoConfig: data.vimeoConfig || {}
-        });
-      })
-      .catch((err) => {
-        extractErrorMessages(err).forEach((m) => toast.error(m));
+    Promise.allSettled([
+      organizationsApi.getMe(),
+      client.get('/payments/config'),
+    ])
+      .then(([orgRes, payRes]) => {
+        if (orgRes.status === 'fulfilled') {
+          const data = orgRes.value.data?.data || orgRes.value.data || {};
+          setOrg({
+            ...data,
+            contactInfo: data.contactInfo || {},
+            zoomConfig: data.zoomConfig || {},
+            vimeoConfig: data.vimeoConfig || {}
+          });
+        } else {
+          extractErrorMessages(orgRes.reason).forEach((m) => toast.error(m));
+        }
+        if (payRes.status === 'fulfilled') {
+          const pc = payRes.value.data?.data || payRes.value.data || {};
+          setPaymentCfg((prev) => ({ ...prev, ...pc }));
+        }
       })
       .finally(() => setLoading(false));
   }, []);
@@ -57,6 +74,13 @@ export default function OrganizationSettings() {
         vimeoConfig: org?.vimeoConfig || {},
       };
       await organizationsApi.updateMe(payload);
+      await client.put('/payments/config', {
+        provider: paymentCfg.provider,
+        stripePublishableKey: paymentCfg.stripePublishableKey,
+        ...(paymentCfg.stripeSecretKey ? { stripeSecretKey: paymentCfg.stripeSecretKey } : {}),
+        ...(paymentCfg.stripeWebhookSecret ? { stripeWebhookSecret: paymentCfg.stripeWebhookSecret } : {}),
+        isTestOrganization: paymentCfg.isTestOrganization,
+      });
       if (org?.logoUrl) {
         updateUser({ organizationLogo: org.logoUrl });
       }
@@ -184,6 +208,66 @@ export default function OrganizationSettings() {
                   />
                 </Field>
               </div>
+            </div>
+
+            {/* SECTION: PAYMENT GATEWAY (STRIPE / DUMMY) */}
+            <div style={{ marginTop: '1.5rem', paddingTop: '1.5rem', borderTop: '1px solid var(--border-subtle)' }}>
+              <h3 style={{ fontSize: '1.1rem', margin: '0 0 0.5rem', color: 'var(--text-primary)' }}>Payment Gateway Settings</h3>
+              <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '1rem' }}>
+                Configure Stripe Checkout for live payments, or keep Dummy mode for test organizations. Keys are stored encrypted.
+              </p>
+
+              <div className="form-grid">
+                <Field label="Payment Provider">
+                  <Select
+                    value={paymentCfg.provider || 'DUMMY'}
+                    onChange={(e) => setPaymentCfg((p) => ({ ...p, provider: e.target.value }))}
+                  >
+                    <option value="DUMMY">Dummy / Test Mode</option>
+                    <option value="STRIPE">Stripe Checkout</option>
+                  </Select>
+                </Field>
+                <Field label="Test Organization (allows Dummy mode in production)">
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', paddingTop: '8px', cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={!!paymentCfg.isTestOrganization}
+                      onChange={(e) => setPaymentCfg((p) => ({ ...p, isTestOrganization: e.target.checked }))}
+                    />
+                    <span style={{ fontSize: '0.9rem' }}>Mark as Test Organization</span>
+                  </label>
+                </Field>
+              </div>
+
+              {paymentCfg.provider === 'STRIPE' && (
+                <div className="stack" style={{ marginTop: '0.75rem', gap: '0.75rem' }}>
+                  <Field label="Stripe Publishable Key">
+                    <Input
+                      value={paymentCfg.stripePublishableKey || ''}
+                      onChange={(e) => setPaymentCfg((p) => ({ ...p, stripePublishableKey: e.target.value }))}
+                      placeholder="pk_test_... or pk_live_..."
+                    />
+                  </Field>
+                  <div className="form-grid">
+                    <Field label={paymentCfg.hasStripeSecretKey ? 'Stripe Secret Key (Configured — leave blank to keep)' : 'Stripe Secret Key'}>
+                      <Input
+                        type="password"
+                        value={paymentCfg.stripeSecretKey || ''}
+                        onChange={(e) => setPaymentCfg((p) => ({ ...p, stripeSecretKey: e.target.value }))}
+                        placeholder="sk_test_... or sk_live_..."
+                      />
+                    </Field>
+                    <Field label={paymentCfg.hasStripeWebhookSecret ? 'Stripe Webhook Secret (Configured — leave blank to keep)' : 'Stripe Webhook Secret'}>
+                      <Input
+                        type="password"
+                        value={paymentCfg.stripeWebhookSecret || ''}
+                        onChange={(e) => setPaymentCfg((p) => ({ ...p, stripeWebhookSecret: e.target.value }))}
+                        placeholder="whsec_..."
+                      />
+                    </Field>
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="row" style={{ justifyContent: 'flex-end', marginTop: '1.5rem' }}>

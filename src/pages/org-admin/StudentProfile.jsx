@@ -509,6 +509,62 @@ export default function StudentProfile() {
         );
       })()}
 
+      {/* V2: ADMISSION & INTERVIEW HISTORY */}
+      {data?.admission && (
+        <Card style={{ padding: 'var(--sp-6)', marginBottom: 'var(--sp-6)' }}>
+          <h3 style={{ margin: '0 0 12px', fontSize: '16px', fontWeight: 700 }}>Admission & Interview History</h3>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px', fontSize: '13px' }}>
+            <div><span className="text-muted">Registered:</span> <strong>{data.admission.registeredAt ? new Date(data.admission.registeredAt).toLocaleDateString() : '—'}</strong></div>
+            <div><span className="text-muted">Interview Status:</span> <strong>{data.admission.interviewStatus || 'PENDING'}</strong></div>
+            <div><span className="text-muted">Interview Date:</span> <strong>{data.admission.interviewDetails?.scheduledDate || '—'} {data.admission.interviewDetails?.scheduledTime || ''}</strong></div>
+            <div><span className="text-muted">Approved On:</span> <strong>{data.admission.approvedAt ? new Date(data.admission.approvedAt).toLocaleDateString() : '—'}</strong></div>
+            {data.admission.interviewDetails?.zoomMeetingUrl && (
+              <div style={{ gridColumn: '1 / -1' }}>
+                <span className="text-muted">Interview Zoom Link:</span>{' '}
+                <a href={data.admission.interviewDetails.zoomMeetingUrl} target="_blank" rel="noreferrer" style={{ color: 'var(--color-primary-600)' }}>
+                  {data.admission.interviewDetails.zoomMeetingUrl}
+                </a>
+              </div>
+            )}
+          </div>
+        </Card>
+      )}
+
+      {/* V2: PAYMENTS & INVOICES */}
+      {Array.isArray(data?.payments) && data.payments.length > 0 && (
+        <Card style={{ padding: 'var(--sp-6)', marginBottom: 'var(--sp-6)' }}>
+          <h3 style={{ margin: '0 0 12px', fontSize: '16px', fontWeight: 700 }}>Payments & Invoices ({data.payments.length})</h3>
+          <DataTable
+            columns={[
+              { key: 'courseTitle', header: 'Course / Program', render: (r) => r.courseTitle || r.programName || 'Enrollment Fee' },
+              { key: 'amount', header: 'Amount', render: (r) => `${r.currency || 'USD'} ${r.amount ?? 0}` },
+              { key: 'status', header: 'Status', render: (r) => <StatusBadge status={r.status || 'COMPLETED'} /> },
+              { key: 'invoiceNumber', header: 'Invoice #', render: (r) => r.invoiceNumber || r.dummyPaymentId || r.stripeSessionId || '—' },
+              { key: 'paidAt', header: 'Date', render: (r) => (r.paidAt || r.createdAt) ? new Date(r.paidAt || r.createdAt).toLocaleDateString() : '—' },
+            ]}
+            rows={data.payments}
+          />
+        </Card>
+      )}
+
+      {/* A11: ACTIVITY TIMELINE */}
+      {Array.isArray(data?.activityLog) && data.activityLog.length > 0 && (
+        <Card style={{ padding: 'var(--sp-6)', marginBottom: 'var(--sp-6)' }}>
+          <h3 style={{ margin: '0 0 12px', fontSize: '16px', fontWeight: 700 }}>Student Activity Timeline</h3>
+          <div className="stack" style={{ gap: '8px' }}>
+            {data.activityLog.slice(0, 15).map((item) => (
+              <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 12px', background: 'var(--bg-surface-muted, #f8fafc)', borderRadius: '8px', fontSize: '13px' }}>
+                <div>
+                  <span style={{ fontWeight: 700, marginRight: '8px', color: 'var(--color-primary-700)' }}>[{item.activityType}]</span>
+                  <span>{item.title}</span>
+                </div>
+                <span className="text-muted">{item.createdAt ? new Date(item.createdAt).toLocaleString() : ''}</span>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
       
       {/* ATA ACADEMIC CAROUSEL & BACKLOG QUEUE */}
       {cyclicStatus && (
@@ -707,9 +763,9 @@ export default function StudentProfile() {
                       columns={[
                         { key: 'course', header: 'Course Name', render: (r) => <span style={{ fontWeight: 600 }}>{r.courseTitle || r.course?.title || '—'}</span> },
                         { key: 'credits', header: 'Credit Earned', render: (r) => Number(r.course?.credits || 0).toFixed(0) },
-                        { key: 'assignment', header: 'CIA (65)', render: (r) => r.grade ? `${r.grade.assignmentScore ?? '—'} / 65` : '—' },
-                        { key: 'attendance', header: 'Attendance (5)', render: (r) => r.grade ? `${r.grade.attendanceScore ?? 5} / 5` : '—' },
-                        { key: 'exam', header: 'Final Exam (30)', render: (r) => r.grade ? `${r.grade.finalExamScore ?? '—'} / 30` : '—' },
+                        { key: 'assignment', header: 'Internal (CIA)', render: (r) => r.grade ? `${r.grade.assignmentScore ?? '—'} / ${r.subjectResult?.weightage?.cia ?? r.grade?.weightage?.cia ?? '—'}` : '—' },
+                        { key: 'attendance', header: 'Attendance', render: (r) => r.grade ? `${r.grade.attendanceScore ?? '—'} / ${r.subjectResult?.weightage?.attendance ?? r.grade?.weightage?.attendance ?? '—'}` : '—' },
+                        { key: 'exam', header: 'Final Exam', render: (r) => r.grade ? `${r.grade.finalExamScore ?? '—'} / ${r.subjectResult?.weightage?.finalExam ?? r.grade?.weightage?.finalExam ?? '—'}` : '—' },
                         { key: 'marks', header: 'Marks (100)', render: (r) => r.grade ? <strong>{r.grade.totalScore ?? '—'}</strong> : '—' },
                         { key: 'grade', header: 'Grade', render: (r) => r.grade?.grade ? <StatusBadge status={r.grade.grade === 'F' ? 'FAILED' : 'SUCCESS'} label={r.grade.grade} /> : <span className="text-muted">—</span> },
                         { key: 'points', header: 'GPA Points', render: (r) => r.grade?.grade ? (GRADE_POINTS[r.grade.grade] ?? 0).toFixed(1) : '—' },

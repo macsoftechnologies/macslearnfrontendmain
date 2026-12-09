@@ -1188,6 +1188,8 @@ export default function CoursePlayer() {
         isOpen={discussionSidebarOpen}
         onClose={() => setDiscussionSidebarOpen(false)}
         courseId={courseId}
+        lessonId={activeLesson?._id || activeLesson?.id || null}
+        currentVideoTime={lastPlayedSecondsRef.current || 0}
       />
 
       <AttachmentPreviewModal

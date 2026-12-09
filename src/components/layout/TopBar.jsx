@@ -1,8 +1,7 @@
-﻿import { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Popover } from '@headlessui/react';
-import { Menu, ChevronDown, LogOut, UserCircle, KeyRound, Sun, Moon, Video, MessageSquare, Settings, BarChart3 } from 'lucide-react';
+import { Menu, ChevronDown, LogOut, UserCircle, KeyRound, Sun, Moon, Video, Settings, BarChart3 } from 'lucide-react';
 import * as liveSessionsApi from '../../api/liveSessions';
-import * as discussionApi from '../../api/discussion';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import NotificationBell from '../notifications/NotificationBell';
@@ -18,56 +17,21 @@ export default function TopBar({ onMenuClick, title }) {
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [theme, setTheme] = useState(() => localStorage.getItem('app-theme') || 'light');
   const [liveCount, setLiveCount] = useState(0);
-  const [unreadMsgCount, setUnreadMsgCount] = useState(0);
 
   const fetchHeaderCounts = async () => {
     try {
       if (['ORG_USER', 'FACULTY', 'STUDENT'].includes(role)) {
-        const [liveRes, chatRes] = await Promise.allSettled([
-          liveSessionsApi.list({ status: 'SCHEDULED' }),
-          discussionApi.getInbox()
-        ]);
-
-        if (liveRes.status === 'fulfilled') {
-          const lData = liveRes.value?.data?.data || liveRes.value?.data || [];
-          setLiveCount(Array.isArray(lData) ? lData.length : 0);
-        }
-        if (chatRes.status === 'fulfilled') {
-          const inbox = chatRes.value?.data?.data || chatRes.value?.data || {};
-          const dChats = Array.isArray(inbox.directChats) ? inbox.directChats : [];
-          const bGroups = Array.isArray(inbox.batchGroups) ? inbox.batchGroups : [];
-          const cGroups = Array.isArray(inbox.courseGroups) ? inbox.courseGroups : [];
-          const allConvs = [...dChats, ...bGroups, ...cGroups];
-
-          let readMap = {};
-          try {
-            readMap = JSON.parse(localStorage.getItem(`chat_last_read_${user?.id || user?.userId || user?._id || localStorage.getItem('authUserId') || 'global_user'}`) || '{}');
-          } catch {}
-
-          let unread = 0;
-          const uId = user?.id || user?.userId || user?._id || localStorage.getItem('authUserId') || 'global_user';
-          allConvs.forEach(conv => {
-            const lastRead = readMap[conv.id];
-            const msgTime = conv.lastMessageAt ? new Date(conv.lastMessageAt).getTime() : 0;
-            if (msgTime > 0) {
-              if (!lastRead || msgTime > new Date(lastRead).getTime()) {
-                unread += 1;
-              }
-            }
-          });
-          setUnreadMsgCount(unread);
-        }
+        const liveRes = await liveSessionsApi.list({ status: 'SCHEDULED' });
+        const lData = liveRes?.data?.data || liveRes?.data || [];
+        setLiveCount(Array.isArray(lData) ? lData.length : 0);
       }
     } catch {}
   };
 
   useEffect(() => {
     fetchHeaderCounts();
-    const handleChatRefresh = () => fetchHeaderCounts();
-    window.addEventListener('refresh-chat-unread-count', handleChatRefresh);
     const interval = setInterval(fetchHeaderCounts, 15000);
     return () => {
-      window.removeEventListener('refresh-chat-unread-count', handleChatRefresh);
       clearInterval(interval);
     };
   }, [role, user?.id]);
@@ -116,21 +80,6 @@ export default function TopBar({ onMenuClick, title }) {
               {liveCount > 0 && (
                 <span className="topbar__header-badge topbar__header-badge--live">
                   {liveCount > 99 ? '99+' : liveCount}
-                </span>
-              )}
-            </button>
-
-            {/* Messages Header Button */}
-            <button
-              className="topbar__header-btn"
-              onClick={() => navigate(`/${ROLE_PATH[role]}/chat`)}
-              title="Messages & Discussions"
-              aria-label="Messages"
-            >
-              <MessageSquare size={18} />
-              {unreadMsgCount > 0 && (
-                <span className="topbar__header-badge topbar__header-badge--chat">
-                  {unreadMsgCount > 99 ? '99+' : unreadMsgCount}
                 </span>
               )}
             </button>

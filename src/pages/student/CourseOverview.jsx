@@ -61,29 +61,22 @@ export default function CourseOverview() {
           setLoading(false);
         }).catch(() => setLoading(false));
 
-        // ATA Semester Validation Check
+        // ATA Semester Validation Check (use backend my-program-courses as source of truth)
         if (isAtaStudent && programId) {
           try {
-            const [cyclicRes, semsRes] = await Promise.all([
-              client.get(`/semesters/student/${userId}/cyclic-status?programId=${programId}`).catch(() => null),
-              client.get(`/semesters?programId=${programId}`).catch(() => null),
-            ]);
-            const sList = Array.isArray(semsRes?.data) ? semsRes.data : (Array.isArray(semsRes?.data?.data) ? semsRes.data.data : []);
-            sList.sort((a, b) => {
-              const numA = parseInt((a.name || a.term || '').replace(/\D/g, '')) || 0;
-              const numB = parseInt((b.name || b.term || '').replace(/\D/g, '')) || 0;
-              return numA - numB;
-            });
-            const semNum = cyclicRes?.data?.currentSemesterNumber || 1;
-            const activeSemester = sList[semNum - 1] || sList[0];
-            if (activeSemester) {
-              setActiveSemName(activeSemester.name || `Semester ${semNum}`);
-              const courseSemId = fetchedCourse?.semesterId || fetchedCourse?.semester?.id;
-              const semCourses = activeSemester.courseIds || [];
-              const isAllowed = semCourses.includes(id) || courseSemId === activeSemester.id;
-              if (!isAllowed) {
-                setIsAtaLocked(true);
-              }
+            const progCoursesRes = await client.get(`/enrollments/my-program-courses?programId=${programId}`).catch(() => null);
+            const progData = progCoursesRes?.data?.data || progCoursesRes?.data || {};
+            const progCourses = Array.isArray(progData.allCourses)
+              ? progData.allCourses
+              : (Array.isArray(progData.courses) ? progData.courses : []);
+            const matchedCourse = progCourses.find((pc) => (pc.id || pc._id) === id);
+            if (progData.activeSemester?.name || progData.activeSemester?.term) {
+              setActiveSemName(progData.activeSemester.name || progData.activeSemester.term);
+            }
+            if (matchedCourse) {
+              setIsAtaLocked(!matchedCourse.isAllowedInActiveSem);
+            } else {
+              setIsAtaLocked(true);
             }
           } catch (e) {}
         }
@@ -96,12 +89,18 @@ export default function CourseOverview() {
   const enroll = async () => {
     setEnrolling(true);
     try {
+      let enrollRes;
       if (programId) {
-        await client.post(`/enrollments/student/programs/${programId}/enroll`, {
+        enrollRes = await client.post(`/enrollments/student/programs/${programId}/enroll`, {
           selectedCourseIds: [id]
         });
       } else {
-        await enrollmentsApi.studentEnroll(id);
+        enrollRes = await enrollmentsApi.studentEnroll(id);
+      }
+      const payload = enrollRes?.data?.data || enrollRes?.data || {};
+      if (payload.requiresCheckout && payload.checkoutUrl) {
+        window.location.href = payload.checkoutUrl;
+        return;
       }
       toast.success(isExpired ? 'Course re-enrolled successfully!' : 'Enrollment successful!');
       setIsEnrolled(true);
@@ -203,8 +202,25 @@ export default function CourseOverview() {
 
         <div>
           <Card style={{ padding: 0, overflow: 'hidden', position: 'sticky', top: 90 }}>
-            <div style={{ height: 160, background: course.thumbnailUrl ? `url(${buildStaticUrl(course.thumbnailUrl)}) center/cover` : 'linear-gradient(135deg, var(--color-ink-800), var(--color-ink-600))', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-amber-400)' }}>
-              {!course.thumbnailUrl && <PlayCircle size={36} />}
+            <div style={{ height: 160, position: 'relative', overflow: 'hidden', background: 'linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#7c3aed' }}>
+              {user?.organizationLogo ? (
+                <img
+                  src={buildStaticUrl(user.organizationLogo)}
+                  alt="Logo"
+                  onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                  style={{ maxWidth: '60%', maxHeight: '60%', width: 'auto', height: 'auto', objectFit: 'contain' }}
+                />
+              ) : (
+                <PlayCircle size={40} />
+              )}
+              {course.thumbnailUrl && (
+                <img
+                  src={buildStaticUrl(course.thumbnailUrl)}
+                  alt={course.title}
+                  onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                  style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
+                />
+              )}
             </div>
             <div style={{ padding: 'var(--sp-5)' }}>
               <p style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--fs-2xl)', margin: '0 0 var(--sp-4) 0' }}>

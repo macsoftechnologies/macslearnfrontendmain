@@ -45,11 +45,35 @@ const ProgramsPage = () => {
   }, []);
 
   const handleSave = async () => {
+    const semCount = parseInt(formData.totalSemesters, 10);
+    const subjCount = parseInt(formData.totalSubjects, 10);
+    const maxDur = parseInt(formData.maxDurationYears, 10);
+
+    if (!formData.name?.trim()) {
+      toast.error('Program Name is required');
+      return;
+    }
+    if (!semCount || semCount < 1) {
+      toast.error('Semesters is required (at least 1)');
+      return;
+    }
+    if (!subjCount || subjCount < 1) {
+      toast.error('Total Subjects is required (at least 1)');
+      return;
+    }
+    if (!maxDur || maxDur < 1) {
+      toast.error('Max Completion Time (Years) is required (at least 1)');
+      return;
+    }
+
     try {
       const payload = {
         name: formData.name,
-        totalSubjects: parseInt(formData.totalSubjects),
-        maxDurationYears: parseInt(formData.maxDurationYears) || null,
+        totalSemesters: semCount,
+        totalSubjects: subjCount,
+        maxDurationYears: maxDur,
+        programType: formData.programType || 'EXAM_BASED',
+        requiredModules: formData.programType === 'THESIS_BASED' ? (parseInt(formData.requiredModules, 10) || subjCount) : null,
         degreeTitle: formData.degreeTitle,
         coursePlanId: formData.coursePlanId,
         certificateTemplateId: formData.certificateTemplateId || null,
@@ -73,7 +97,7 @@ const ProgramsPage = () => {
 
   const openCreate = () => {
     setEditId(null);
-    setFormData({ name: '', totalSubjects: '', maxDurationYears: '', degreeTitle: '', coursePlanId: '', certificateTemplateId: '', certificateIssueMode: 'AUTO', regionConfigs: [] });
+    setFormData({ name: '', totalSemesters: '', totalSubjects: '', maxDurationYears: '', programType: 'EXAM_BASED', requiredModules: '', degreeTitle: '', coursePlanId: '', certificateTemplateId: '', certificateIssueMode: 'AUTO', regionConfigs: [] });
     setModalOpen(true);
   };
 
@@ -81,8 +105,11 @@ const ProgramsPage = () => {
     setEditId(program.id || program._id);
     setFormData({
       name: program.name || '',
+      totalSemesters: program.totalSemesters || '',
       totalSubjects: program.totalSubjects || '',
       maxDurationYears: program.maxDurationYears || '',
+      programType: program.programType || 'EXAM_BASED',
+      requiredModules: program.requiredModules || '',
       degreeTitle: program.degreeTitle || '',
       coursePlanId: program.coursePlanId || '',
       certificateTemplateId: program.certificateTemplateId || '',
@@ -121,6 +148,7 @@ const ProgramsPage = () => {
         emptyLabel="No programs found."
         columns={[
           { key: 'name', header: 'Program Name' },
+          { key: 'totalSemesters', header: 'Semesters', render: (r) => r.totalSemesters || '—' },
           { key: 'totalSubjects', header: 'Total Subjects' },
           { 
             key: 'maxDurationYears', 
@@ -163,19 +191,36 @@ const ProgramsPage = () => {
               </div>
 
               <div className="row" style={{ gap: '14px' }}>
+                <Field label="Semesters" required style={{ flex: 1 }}>
+                  <Input type="number" min="1" value={formData.totalSemesters} onChange={e => setFormData({ ...formData, totalSemesters: e.target.value })} placeholder="e.g. 5" style={{ padding: '10px 14px', fontSize: '14px' }} />
+                </Field>
                 <Field label="Total Subjects" required style={{ flex: 1 }}>
-                  <Input type="number" value={formData.totalSubjects} onChange={e => setFormData({ ...formData, totalSubjects: e.target.value })} placeholder="e.g. 30" style={{ padding: '10px 14px', fontSize: '14px' }} />
+                  <Input type="number" min="1" value={formData.totalSubjects} onChange={e => setFormData({ ...formData, totalSubjects: e.target.value })} placeholder="e.g. 30" style={{ padding: '10px 14px', fontSize: '14px' }} />
                 </Field>
                 <Field label="Max Completion Time (Years)" required style={{ flex: 1 }}>
                   <Input 
                     type="number" 
+                    min="1"
                     value={formData.maxDurationYears} 
                     onChange={e => setFormData({ ...formData, maxDurationYears: e.target.value })} 
                     placeholder="e.g. 3" 
                     style={{ padding: '10px 14px', fontSize: '14px' }} 
                   />
                 </Field>
-                <Field label="Program Plan (Duration)" style={{ flex: 2 }}>
+              </div>
+              <div className="row" style={{ gap: '14px' }}>
+                <Field label="Program Type" required style={{ flex: 1 }}>
+                  <Select value={formData.programType || 'EXAM_BASED'} onChange={e => setFormData({ ...formData, programType: e.target.value })} style={{ padding: '10px 14px', fontSize: '14px' }}>
+                    <option value="EXAM_BASED">Exam-Based (Courses & Semesters)</option>
+                    <option value="THESIS_BASED">Thesis-Based (e.g. Doctor of Ministry)</option>
+                  </Select>
+                </Field>
+                {formData.programType === 'THESIS_BASED' && (
+                  <Field label="Required Thesis Modules" required style={{ flex: 1 }}>
+                    <Input type="number" min="1" value={formData.requiredModules || ''} onChange={e => setFormData({ ...formData, requiredModules: e.target.value })} placeholder="e.g. 10" style={{ padding: '10px 14px', fontSize: '14px' }} />
+                  </Field>
+                )}
+                <Field label="Program Plan (Duration)" style={{ flex: 1 }}>
                   <Select value={formData.coursePlanId} onChange={e => setFormData({ ...formData, coursePlanId: e.target.value })} style={{ padding: '10px 14px', fontSize: '14px' }}>
                     <option value="">Select a plan</option>
                     {coursePlans.map(p => (
@@ -255,25 +300,32 @@ const ProgramsPage = () => {
                       </label>
                     </div>
 
+                    {/* A14: Custom ATA Max Duration available regardless of Fixed Batches */}
+                    <div style={{ marginTop: '12px', width: '50%' }}>
+                      <Field label="ATA Custom Max Duration (Years)">
+                        <Input
+                          type="number"
+                          placeholder="Override default duration for ATA (Optional)"
+                          value={currentConfig.customDurationYears || ''}
+                          onChange={(e) => {
+                            const val = parseInt(e.target.value) || null;
+                            setFormData(f => {
+                              let newConfigs = [...(f.regionConfigs || [])];
+                              if (!newConfigs.find(c => c.regionName === rName)) {
+                                newConfigs.push({ regionName: rName, hasFixedBatches: false, customDurationYears: val });
+                              } else {
+                                newConfigs = newConfigs.map(c => c.regionName === rName ? { ...c, customDurationYears: val } : c);
+                              }
+                              return { ...f, regionConfigs: newConfigs };
+                            });
+                          }}
+                          style={{ padding: '8px 12px', fontSize: '13px' }}
+                        />
+                      </Field>
+                    </div>
+
                     {isEnabled && (
                       <div style={{ marginTop: '16px', paddingTop: '16px', borderTop: '1px dashed var(--border-subtle)', animation: 'fadeInDown 0.2s ease' }}>
-                        <div style={{ width: '50%', marginBottom: '16px' }}>
-                          <Field label="Custom Max Duration (Years)">
-                            <Input
-                              type="number"
-                              placeholder="Override default duration (Optional)"
-                              value={currentConfig.customDurationYears || ''}
-                              onChange={(e) => {
-                                setFormData(f => ({
-                                  ...f,
-                                  regionConfigs: f.regionConfigs.map(c => c.regionName === rName ? { ...c, customDurationYears: parseInt(e.target.value) || null } : c)
-                                }));
-                              }}
-                              style={{ padding: '8px 12px', fontSize: '13px' }}
-                            />
-                          </Field>
-                        </div>
-
                         <div className="row" style={{ justifyContent: 'space-between', marginBottom: '12px', alignItems: 'center' }}>
                           <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>Intake Date Ranges</span>
                           <Button

@@ -148,8 +148,14 @@ export default function Results() {
     (programs[0]?.program ? programs[0].program : programs[0]) || 
     (enrollments[0]?.program ? enrollments[0].program : null);
 
-  const isDMin = /doctor\s*of\s*ministry|d\.?min/i.test(primaryProgram?.name || primaryProgram?.title || primaryProgram?.degreeTitle || '');
-  const totalProgramSubjects = primaryProgram?.totalSubjects || (isDMin ? 10 : 30);
+  const isDMin =
+    primaryProgram?.programType === 'THESIS_BASED' ||
+    currentUserData?.programType === 'THESIS_BASED' ||
+    user?.programType === 'THESIS_BASED';
+  const totalProgramSubjects =
+    (isDMin ? primaryProgram?.requiredModules : null) ||
+    primaryProgram?.totalSubjects ||
+    (isDMin ? 10 : 30);
 
   const approvedDMinCount = dminSubmissions.filter(s => s.status === 'APPROVED').length;
   const completedSubjectsCount = isDMin ? approvedDMinCount : completedEnrollments.length;
@@ -750,15 +756,18 @@ export default function Results() {
               { key: 'exam', header: 'Exam', render: (r) => <span style={{ fontWeight: 700 }}>{r.examId?.title || '—'}</span> },
               { key: 'course', header: 'Course', render: (r) => r.examId?.courseId?.title || '—' },
               { key: 'attempt', header: 'Attempt #', render: (r) => r.attemptNumber },
-              { key: 'score', header: 'Score', render: (r) => <strong>{r.marksObtained ?? 0} / {r.totalMarks ?? '—'}</strong> },
+              { key: 'score', header: 'Score', render: (r) => r.status === 'AWAITING_GRADING' ? <span className="muted">Pending marking</span> : <strong>{r.marksObtained ?? 0} / {r.totalMarks ?? '—'}</strong> },
               { key: 'status', header: 'Status', render: (r) => {
+                if (r.status === 'AWAITING_GRADING') {
+                  return <StatusBadge status="WARNING" label="Awaiting marking" />;
+                }
                 let displayStatus = r.status;
                 if (r.status === 'SUBMITTED' && r.answers) {
                   try {
                     const ans = typeof r.answers === 'string' ? JSON.parse(r.answers) : r.answers;
                     const needsGrading = ans.some(a => a.isGraded === false);
                     if (needsGrading) {
-                      return <StatusBadge status="WARNING" label="PENDING REVIEW" />;
+                      return <StatusBadge status="WARNING" label="Awaiting marking" />;
                     } else {
                       displayStatus = 'EVALUATED';
                     }

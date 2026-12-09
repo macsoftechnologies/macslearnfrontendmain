@@ -54,11 +54,11 @@ export default function ProgramOverview() {
       const sArr = semRes?.data || semRes || [];
       const progSems = Array.isArray(sArr) ? sArr.filter(s => s.programId === id || !s.programId) : [];
       
-      // Sort semesters chronologically: Semester 1, Semester 2, Semester 3...
+      // A5: Sort semesters by semesterNumber first, then fallback to numeric name/term
       progSems.sort((a, b) => {
-        const numA = parseInt((a.name || a.term || '').replace(/\D/g, '')) || 0;
-        const numB = parseInt((b.name || b.term || '').replace(/\D/g, '')) || 0;
-        return numA - numB;
+        const sA = a.semesterNumber ?? (parseInt((a.name || a.term || '').replace(/\D/g, '')) || 0);
+        const sB = b.semesterNumber ?? (parseInt((b.name || b.term || '').replace(/\D/g, '')) || 0);
+        return sA - sB;
       });
 
       setSemestersList(progSems);
@@ -68,7 +68,7 @@ export default function ProgramOverview() {
 
       // Default directly to student's active semester or Semester 1 (never show all 30 mixed together)
       if (selectedSemesterTab === 'ALL' || !selectedSemesterTab) {
-        const activeSemObj = progSems[currentSemNum - 1] || progSems.find(s => s.id === user?.semesterId) || progSems[0];
+        const activeSemObj = progSems.find(s => Number(s.semesterNumber) === Number(currentSemNum)) || progSems[currentSemNum - 1] || progSems.find(s => s.id === user?.semesterId) || progSems[0];
         if (activeSemObj) {
           setSelectedSemesterTab(activeSemObj.id);
         }
@@ -121,18 +121,14 @@ export default function ProgramOverview() {
   useEffect(() => {
     fetchData();
 
-    // Auto-sync when tab is focused
+    // Auto-sync when tab is focused (A12: reload on window focus only, no 20s polling)
     const handleFocus = () => {
       fetchData();
     };
     window.addEventListener('focus', handleFocus);
 
-    // Auto-refresh every 20 seconds
-    const interval = setInterval(fetchData, 20000);
-
     return () => {
       window.removeEventListener('focus', handleFocus);
-      clearInterval(interval);
     };
   }, [id, user]);
 
@@ -146,7 +142,17 @@ export default function ProgramOverview() {
     }
   }, [bannerVisible]);
 
+  const toggleCourseSelect = (courseId) => {
+    setSelectedCourses((prev) => {
+      const next = new Set(prev);
+      if (next.has(courseId)) next.delete(courseId);
+      else next.add(courseId);
+      return next;
+    });
+  };
+
   const handleEnroll = async () => {
+    if (enrolling) return;
     if (selectedCourses.size === 0) {
       toast.error('Please select at least one course to enroll');
       return;
@@ -154,9 +160,14 @@ export default function ProgramOverview() {
     
     setEnrolling(true);
     try {
-      await client.post(`/enrollments/student/programs/${id}/enroll`, {
+      const res = await client.post(`/enrollments/student/programs/${id}/enroll`, {
         selectedCourseIds: Array.from(selectedCourses)
       });
+      const payload = res?.data?.data || res?.data || {};
+      if (payload.requiresCheckout && payload.checkoutUrl) {
+        window.location.href = payload.checkoutUrl;
+        return;
+      }
       toast.success('Successfully enrolled in program courses!');
       setIsEnrolled(true);
       setEnrollModalOpen(false);
@@ -172,8 +183,10 @@ export default function ProgramOverview() {
 
   const getDisplayDuration = () => {
     let dur = program?.maxDurationYears;
-    if (user?.region?.name && Array.isArray(program?.regionConfigs)) {
-      const config = program.regionConfigs.find(c => c.regionName === user.region.name);
+    if (Array.isArray(program?.regionConfigs)) {
+      const config = program.regionConfigs.find(
+        (c) => (c.regionId && user?.regionId && c.regionId === user.regionId) || (user?.region?.name && c.regionName === user.region.name)
+      );
       if (config && config.customDurationYears) {
         dur = config.customDurationYears;
       }
@@ -368,6 +381,8 @@ export default function ProgramOverview() {
                     : coursesList.filter(c => c.semesterId === sem.id).map(c => c.id || c._id);
                   const semCoursesCount = semCourseIds.length || 5;
                   const isTabActive = selectedSemesterTab === sem.id;
+                  const activeSemObj = semestersList.find(s => Number(s.semesterNumber) === Number(activeSemesterNumber)) || semestersList[activeSemesterNumber - 1] || semestersList.find(s => s.id === user?.semesterId) || semestersList[0];
+                  const isCurrentActiveSem = activeSemObj ? sem.id === activeSemObj.id : sIdx === 0;
                   
                   const completedInSem = semCourseIds.filter(cid => {
                     const e = enrollmentsMap[cid];
@@ -410,6 +425,11 @@ export default function ProgramOverview() {
                             <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#cbd5e1', display: 'inline-block' }} />
                           )}
                           <span style={{ fontWeight: isTabActive ? 800 : 600 }}>{termFormatted}</span>
+                          {isCurrentActiveSem && (
+                            <span style={{ fontSize: '10px', fontWeight: 700, background: '#dcfce7', color: '#15803d', padding: '1px 6px', borderRadius: '8px' }}>
+                              Current
+                            </span>
+                          )}
                         </div>
                         <span style={{ fontSize: '11px', color: 'var(--text-muted)', marginLeft: '16px' }}>
                           {isSemCompleted ? 'All Completed ✓' : `${semCoursesCount} Subjects`}
@@ -427,7 +447,7 @@ export default function ProgramOverview() {
           <div style={{ minWidth: 0 }}>
             {/* Term Action Header */}
             {(() => {
-              const activeSem = semestersList[activeSemesterNumber - 1] || semestersList.find(s => s.id === user?.semesterId) || semestersList[0];
+              const activeSem = semestersList.find(s => Number(s.semesterNumber) === Number(activeSemesterNumber)) || semestersList[activeSemesterNumber - 1] || semestersList.find(s => s.id === user?.semesterId) || semestersList[0];
               const currentSem = semestersList.find(s => s.id === selectedSemesterTab) || semestersList[0];
               if (!currentSem) return null;
 
@@ -534,7 +554,7 @@ export default function ProgramOverview() {
                   })
                   .map(course => {
                   
-                  const activeSem = semestersList[activeSemesterNumber - 1] || semestersList.find(s => s.id === user?.semesterId) || semestersList[0];
+                  const activeSem = semestersList.find(s => Number(s.semesterNumber) === Number(activeSemesterNumber)) || semestersList[activeSemesterNumber - 1] || semestersList.find(s => s.id === user?.semesterId) || semestersList[0];
                   const currentSem = semestersList.find(s => s.id === selectedSemesterTab) || semestersList[0];
                   const isCurrentActive = currentSem ? (currentSem.id === activeSem?.id) : true;
 
@@ -581,11 +601,32 @@ export default function ProgramOverview() {
                       <div 
                         className="course-card__thumb"
                         style={{
-                          backgroundImage: (course.thumbnailUrl || course.thumbnail) ? `url('${buildStaticUrl(course.thumbnailUrl || course.thumbnail)}')` : undefined,
-                          backgroundColor: 'var(--brand-surface)'
+                          background: 'linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%)',
+                          position: 'relative',
+                          overflow: 'hidden',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
                         }}
                       >
-                        {!(course.thumbnailUrl || course.thumbnail) && <BookOpen size={48} color="var(--brand)" />}
+                        {user?.organizationLogo ? (
+                          <img
+                            src={buildStaticUrl(user.organizationLogo)}
+                            alt="Logo"
+                            onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                            style={{ maxWidth: '58%', maxHeight: '58%', width: 'auto', height: 'auto', objectFit: 'contain', opacity: 0.9 }}
+                          />
+                        ) : (
+                          <GraduationCap size={44} color="#7c3aed" style={{ opacity: 0.75 }} />
+                        )}
+                        {(course.thumbnailUrl || course.thumbnail) && (
+                          <img
+                            src={buildStaticUrl(course.thumbnailUrl || course.thumbnail)}
+                            alt={course.title}
+                            onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
+                          />
+                        )}
                         {isSelected && (
                           <div style={{ position: 'absolute', top: '10px', right: '10px', backgroundColor: 'var(--brand)', color: 'white', borderRadius: '50%', width: '28px', height: '28px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                             ✓
